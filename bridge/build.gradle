@@ -1,0 +1,12 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.15.5'
+}
+version = '0.1.0'
+group = 'dev.enscript'
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.1.2'
+    implementation 'net.fabricmc:fabric-loader:0.19.3'
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+jar { from('../LICENSE') }

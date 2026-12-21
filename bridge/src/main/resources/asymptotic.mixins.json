@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.enscript.asymptotic.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["ClientHook", "HudHook", "KeyboardHook"],
+  "injectors": { "defaultRequire": 1 }
+}
