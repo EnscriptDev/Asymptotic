@@ -130,3 +130,27 @@ fn reject_damaged_chunks() {
         assert!(world.chunk((-2, -33)).is_err());
     }
 }
+
+#[test]
+fn map_inspection_and_export_agree_across_negative_tile_boundaries() {
+    use asymptotic::map::{Tile, export};
+    let dir = region(3, &nbt());
+    let world = World::open(dir.path()).unwrap();
+    let tile = Tile::load(&world, (-1, -5), None);
+    assert_eq!(tile.inspect(-4, -528).unwrap().1.short(), "lever");
+    assert!(
+        Tile::load(&world, (-1, -5), Some(-15))
+            .inspect(-4, -528)
+            .unwrap()
+            .1
+            .air()
+    );
+    let mut png = vec![];
+    export(&world, None, (-4, -528), (5, 17), &mut png).unwrap();
+    let mut reader = png::Decoder::new(&png[..]).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(pixels[3], 255);
+    assert_eq!(pixels[19], 0);
+    assert_eq!(pixels[323], 0);
+}
