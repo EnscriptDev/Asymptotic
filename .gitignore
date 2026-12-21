@@ -2,3 +2,5 @@
 /.tools/
 /bridge/build/
 .DS_Store
+/bridge/.gradle/
+/bridge/run/
