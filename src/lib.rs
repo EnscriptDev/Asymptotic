@@ -1,3 +1,4 @@
+pub mod engine;
 pub mod icon;
 pub mod instances;
 pub mod live;
