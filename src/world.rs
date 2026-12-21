@@ -45,7 +45,14 @@ impl World {
                 continue;
             };
             let mut header = [0; 4096];
-            if let Err(e) = File::open(file.path()).and_then(|mut f| f.read_exact(&mut header)) {
+            // Older clients leave zero-byte region files around generated terrain.
+            // A nonempty, truncated header is still an error.
+            if let Err(e) = File::open(file.path()).and_then(|mut f| {
+                if f.metadata()?.len() == 0 {
+                    return Ok(());
+                }
+                f.read_exact(&mut header)
+            }) {
                 world
                     .warnings
                     .push(format!("{}: {e}", name.to_string_lossy()));
@@ -233,12 +240,45 @@ struct States {
     palette: Vec<Block>,
     data: Option<LongArray>,
 }
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Block {
-    #[serde(rename = "Name")]
     pub name: String,
-    #[serde(default, rename = "Properties")]
     pub properties: BTreeMap<String, String>,
+}
+// Compact palettes use plain strings for default states. In mixed NBT
+// lists the same strings are wrapped in a compound under the empty key.
+impl<'de> Deserialize<'de> for Block {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
+        struct Entry;
+        impl<'de> Visitor<'de> for Entry {
+            type Value = Block;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a block identifier or palette compound")
+            }
+            fn visit_str<E>(self, name: &str) -> Result<Block, E> {
+                Ok(Block {
+                    name: name.into(),
+                    properties: BTreeMap::new(),
+                })
+            }
+            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Block, M::Error> {
+                #[derive(Deserialize)]
+                struct Compound {
+                    #[serde(alias = "Name", alias = "")]
+                    id: String,
+                    #[serde(default, alias = "Properties")]
+                    properties: BTreeMap<String, String>,
+                }
+                let entry = Compound::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(Block {
+                    name: entry.id,
+                    properties: entry.properties,
+                })
+            }
+        }
+        de.deserialize_any(Entry)
+    }
 }
 impl Block {
     pub fn short(&self) -> &str {

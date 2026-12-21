@@ -242,3 +242,51 @@ fn nested_legacy_chunks_use_the_same_palette_decoder() {
     save.DataVersion = 2230;
     assert!(read(&save).is_err());
 }
+
+#[test]
+fn compact_palettes_support_plain_and_wrapped_identifiers() {
+    use serde_json::json;
+    let mut data = vec![0i64; 256];
+    data[0] = 1;
+    let bytes = fastnbt::to_bytes(&Fixture {
+        xPos: -1,
+        zPos: -33,
+        sections: vec![
+            Section {
+                Y: 0,
+                block_states: States {
+                    palette: vec![json!("minecraft:bedrock")],
+                    data: None,
+                },
+            },
+            Section {
+                Y: 1,
+                block_states: States {
+                    palette: vec![
+                        json!({"":"minecraft:stone"}),
+                        json!({"id":"minecraft:oak_leaves","properties":{"distance":"2"}}),
+                    ],
+                    data: Some(LongArray::new(data)),
+                },
+            },
+        ],
+    })
+    .unwrap();
+    let dir = region(3, &bytes);
+    let chunk = World::open(dir.path()).unwrap().chunk((-1, -33)).unwrap();
+    assert_eq!(chunk.column(0, Some(1)).unwrap().1.short(), "bedrock");
+    assert_eq!(chunk.column(1, None).unwrap().1.short(), "stone");
+    let leaves = chunk.column(0, Some(16)).unwrap().1;
+    assert_eq!(leaves.short(), "oak_leaves");
+    assert_eq!(leaves.state(), "distance=2");
+}
+
+#[test]
+fn empty_regions_are_placeholders_but_partial_headers_are_reported() {
+    let dir = region(3, &nbt());
+    let path = dir.path().join("region/r.0.0.mca");
+    fs::write(&path, []).unwrap();
+    assert!(World::open(dir.path()).unwrap().warnings.is_empty());
+    fs::write(&path, [0; 100]).unwrap();
+    assert_eq!(World::open(dir.path()).unwrap().warnings.len(), 1);
+}
