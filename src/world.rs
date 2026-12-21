@@ -112,7 +112,7 @@ impl World {
             4 => lz4_blocks(&data)?,
             n => bail!("Unsupported compression {n}"),
         };
-        let raw: Raw = fastnbt::from_bytes(&bytes).context("Expected Java 1.18+ chunk")?;
+        let raw = Raw::read(&bytes)?;
         ensure!((raw.x, raw.z) == (x, z), "Misplaced chunk");
         Chunk::decode(raw)
     }
@@ -178,19 +178,55 @@ fn lz4_blocks(mut input: &[u8]) -> Result<Vec<u8>> {
     }
 }
 
+// Save upgrades can leave both formats in one region. Select per chunk.
+#[derive(Deserialize)]
+struct Record {
+    #[serde(rename = "DataVersion")]
+    version: Option<i32>,
+    #[serde(rename = "Level")]
+    level: Option<Raw>,
+    #[serde(rename = "xPos")]
+    x: Option<i32>,
+    #[serde(rename = "zPos")]
+    z: Option<i32>,
+    sections: Option<Vec<RawSection>>,
+}
+
 #[derive(Deserialize)]
 struct Raw {
     #[serde(rename = "xPos")]
     x: i32,
     #[serde(rename = "zPos")]
     z: i32,
+    #[serde(alias = "Sections")]
     sections: Vec<RawSection>,
+}
+impl Raw {
+    fn read(bytes: &[u8]) -> Result<Self> {
+        let record: Record = fastnbt::from_bytes(bytes).context("Invalid chunk NBT")?;
+        if let Some(level) = record.level {
+            ensure!(
+                record.version.is_some_and(|v| v >= 2566),
+                "Expected a Java 1.16 or later save"
+            );
+            return Ok(level);
+        }
+        Ok(Self {
+            x: record.x.context("Missing xPos")?,
+            z: record.z.context("Missing zPos")?,
+            sections: record.sections.context("Missing sections")?,
+        })
+    }
 }
 #[derive(Deserialize)]
 struct RawSection {
     #[serde(rename = "Y")]
     y: i8,
     block_states: Option<States>,
+    #[serde(rename = "Palette")]
+    palette: Option<Vec<Block>>,
+    #[serde(rename = "BlockStates")]
+    data: Option<LongArray>,
 }
 #[derive(Deserialize)]
 struct States {
@@ -230,7 +266,13 @@ impl Chunk {
     fn decode(raw: Raw) -> Result<Self> {
         let mut sections = vec![];
         for s in raw.sections {
-            let Some(States { palette, data }) = s.block_states else {
+            let states = match (s.block_states, s.palette, s.data) {
+                (Some(states), None, None) => Some(states),
+                (None, Some(palette), data) => Some(States { palette, data }),
+                (None, None, None) => None, // Light-only section.
+                _ => bail!("Conflicting or incomplete section storage"),
+            };
+            let Some(States { palette, data }) = states else {
                 continue;
             };
             let n = palette.len();

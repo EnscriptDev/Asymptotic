@@ -9,3 +9,10 @@ Keep the game in charge of play, accounts and networking. Give the expensive wor
 5. Ship a static GitHub Pages introduction with an original voxel illustration. Document setup, controls and contribution checks. Test packaged builds, data paths and layout.
 
 Each step should leave an independently reviewable commit. Keep worlds, game libraries, accounts and generated build products out of source control.
+
+## 0.2 release
+
+- Normalize old and new chunk layouts at the reader boundary. Preserve a single map, state query and export path for mixed saves.
+- Compile a shared set of instruments against each supported version. Isolate rendering, input and game API changes in small adapters. Exercise the jars with matching runtimes.
+- Make controls discoverable inside the game. Let desktop users open local saves and change dimensions directly. Keep manual folder selection available.
+- Package clean Prism instances, individual Fabric jars and native downloads. Check metadata, archive contents and release URLs before sending users to them.
