@@ -45,7 +45,14 @@ impl World {
                 continue;
             };
             let mut header = [0; 4096];
-            if let Err(e) = File::open(file.path()).and_then(|mut f| f.read_exact(&mut header)) {
+            // Older clients leave zero-byte region files around generated terrain.
+            // A nonempty, truncated header is still an error.
+            if let Err(e) = File::open(file.path()).and_then(|mut f| {
+                if f.metadata()?.len() == 0 {
+                    return Ok(());
+                }
+                f.read_exact(&mut header)
+            }) {
                 world
                     .warnings
                     .push(format!("{}: {e}", name.to_string_lossy()));
@@ -112,7 +119,7 @@ impl World {
             4 => lz4_blocks(&data)?,
             n => bail!("Unsupported compression {n}"),
         };
-        let raw: Raw = fastnbt::from_bytes(&bytes).context("Expected Java 1.18+ chunk")?;
+        let raw = Raw::read(&bytes)?;
         ensure!((raw.x, raw.z) == (x, z), "Misplaced chunk");
         Chunk::decode(raw)
     }
@@ -178,31 +185,100 @@ fn lz4_blocks(mut input: &[u8]) -> Result<Vec<u8>> {
     }
 }
 
+// Save upgrades can leave both formats in one region. Select per chunk.
+#[derive(Deserialize)]
+struct Record {
+    #[serde(rename = "DataVersion")]
+    version: Option<i32>,
+    #[serde(rename = "Level")]
+    level: Option<Raw>,
+    #[serde(rename = "xPos")]
+    x: Option<i32>,
+    #[serde(rename = "zPos")]
+    z: Option<i32>,
+    sections: Option<Vec<RawSection>>,
+}
+
 #[derive(Deserialize)]
 struct Raw {
     #[serde(rename = "xPos")]
     x: i32,
     #[serde(rename = "zPos")]
     z: i32,
+    #[serde(alias = "Sections")]
     sections: Vec<RawSection>,
+}
+impl Raw {
+    fn read(bytes: &[u8]) -> Result<Self> {
+        let record: Record = fastnbt::from_bytes(bytes).context("Invalid chunk NBT")?;
+        if let Some(level) = record.level {
+            ensure!(
+                record.version.is_some_and(|v| v >= 2566),
+                "Expected a Java 1.16 or later save"
+            );
+            return Ok(level);
+        }
+        Ok(Self {
+            x: record.x.context("Missing xPos")?,
+            z: record.z.context("Missing zPos")?,
+            sections: record.sections.context("Missing sections")?,
+        })
+    }
 }
 #[derive(Deserialize)]
 struct RawSection {
     #[serde(rename = "Y")]
     y: i8,
     block_states: Option<States>,
+    #[serde(rename = "Palette")]
+    palette: Option<Vec<Block>>,
+    #[serde(rename = "BlockStates")]
+    data: Option<LongArray>,
 }
 #[derive(Deserialize)]
 struct States {
     palette: Vec<Block>,
     data: Option<LongArray>,
 }
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Block {
-    #[serde(rename = "Name")]
     pub name: String,
-    #[serde(default, rename = "Properties")]
     pub properties: BTreeMap<String, String>,
+}
+// Compact palettes use plain strings for default states. In mixed NBT
+// lists the same strings are wrapped in a compound under the empty key.
+impl<'de> Deserialize<'de> for Block {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
+        struct Entry;
+        impl<'de> Visitor<'de> for Entry {
+            type Value = Block;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a block identifier or palette compound")
+            }
+            fn visit_str<E>(self, name: &str) -> Result<Block, E> {
+                Ok(Block {
+                    name: name.into(),
+                    properties: BTreeMap::new(),
+                })
+            }
+            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Block, M::Error> {
+                #[derive(Deserialize)]
+                struct Compound {
+                    #[serde(alias = "Name", alias = "")]
+                    id: String,
+                    #[serde(default, alias = "Properties")]
+                    properties: BTreeMap<String, String>,
+                }
+                let entry = Compound::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(Block {
+                    name: entry.id,
+                    properties: entry.properties,
+                })
+            }
+        }
+        de.deserialize_any(Entry)
+    }
 }
 impl Block {
     pub fn short(&self) -> &str {
@@ -230,7 +306,13 @@ impl Chunk {
     fn decode(raw: Raw) -> Result<Self> {
         let mut sections = vec![];
         for s in raw.sections {
-            let Some(States { palette, data }) = s.block_states else {
+            let states = match (s.block_states, s.palette, s.data) {
+                (Some(states), None, None) => Some(states),
+                (None, Some(palette), data) => Some(States { palette, data }),
+                (None, None, None) => None, // Light-only section.
+                _ => bail!("Conflicting or incomplete section storage"),
+            };
+            let Some(States { palette, data }) = states else {
                 continue;
             };
             let n = palette.len();

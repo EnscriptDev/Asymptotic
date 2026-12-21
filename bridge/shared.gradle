@@ -1,0 +1,34 @@
+def game = gradle.gameVersion
+def target = gradle.platform
+version = '0.2.0'
+group = 'dev.enscript'
+base.archivesName = "asymptotic-${game}"
+layout.buildDirectory = file("build/${game}")
+dependencies {
+    minecraft "com.mojang:minecraft:${game}"
+    if (game.startsWith('1.')) {
+        modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+    } else {
+        implementation 'net.fabricmc:fabric-loader:0.20.1'
+    }
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+tasks.withType(JavaCompile).configureEach {
+    options.release = target.java
+    options.encoding = 'UTF-8'
+}
+sourceSets.main.java {
+    srcDir "src/blocks/${target.blocks}"
+    srcDir "src/draw/${target.draw}"
+    srcDir "src/api/${target.api}"
+    srcDir "src/hud/${target.hud}"
+    srcDir "src/menu/${target.menu}"
+    srcDir "src/input/${game.startsWith('1.') ? 'classic' : 'event'}"
+}
+processResources {
+    def metadata = [game:game, release:project.version, runtime:target.java,
+                    window:target.api == 'legacy' ? ', "MacWindowHook"' : '']
+    inputs.properties(metadata)
+    filesMatching('*.json') { expand metadata }
+}
+jar { from('../LICENSE') }

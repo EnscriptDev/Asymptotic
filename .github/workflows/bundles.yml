@@ -1,0 +1,65 @@
+name: Bundles
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'bridge/**'
+      - 'src/**'
+      - 'Cargo.*'
+      - 'scripts/package.py'
+      - '.github/workflows/bundles.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bridges:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python scripts/package.py bridges
+      - uses: actions/upload-artifact@v6
+        with:
+          name: bridges
+          path: dist/release/*
+          if-no-files-found: error
+  launcher:
+    needs: bridges
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v7
+        with:
+          name: bridges
+          path: dist/release
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libx11-dev libgl1-mesa-dev
+      - run: rustup update stable
+      - run: rustup default stable
+      - run: python scripts/package.py desktop
+      - uses: actions/upload-artifact@v6
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            dist/release/Asymptotic-macos-*.zip
+            dist/release/Asymptotic-windows-*.zip
+            dist/release/Asymptotic-linux-*.tar.gz
+          if-no-files-found: error

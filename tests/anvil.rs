@@ -186,3 +186,107 @@ fn survey_commands_return_consistent_json_lines() {
     assert!(run(&["check"]).status.success());
     assert!(!run(&["get", "0", "0", "0"]).status.success());
 }
+
+#[test]
+fn nested_legacy_chunks_use_the_same_palette_decoder() {
+    #[allow(non_snake_case)]
+    #[derive(Serialize)]
+    struct Legacy {
+        DataVersion: i32,
+        Level: Level,
+    }
+    #[allow(non_snake_case)]
+    #[derive(Serialize)]
+    struct Level {
+        xPos: i32,
+        zPos: i32,
+        Sections: Vec<LegacySection>,
+    }
+    #[allow(non_snake_case)]
+    #[derive(Serialize)]
+    struct LegacySection {
+        Y: i8,
+        Palette: Vec<serde_json::Value>,
+        BlockStates: LongArray,
+    }
+
+    let mut packed = vec![0i64; 256];
+    packed[255] = 1 << 60;
+    let mut save = Legacy {
+        DataVersion: 2586,
+        Level: Level {
+            xPos: -1,
+            zPos: -33,
+            Sections: vec![LegacySection {
+                Y: 3,
+                Palette: vec![
+                    serde_json::json!({"Name":"minecraft:air"}),
+                    serde_json::json!({"Name":"minecraft:repeater","Properties":{"delay":"4"}}),
+                ],
+                BlockStates: LongArray::new(packed),
+            }],
+        },
+    };
+    let read = |s: &Legacy| {
+        let dir = region(3, &fastnbt::to_bytes(s).unwrap());
+        World::open(dir.path()).unwrap().chunk((-1, -33))
+    };
+    let chunk = read(&save).unwrap();
+    let (y, block) = chunk.column(255, None).unwrap();
+    assert_eq!((y, block.short()), (63, "repeater"));
+    assert_eq!(block.state(), "delay=4");
+    assert!(chunk.column(255, Some(62)).unwrap().1.air());
+    let mut hits = vec![];
+    chunk.find("minecraft:repeater", |x, y, z, _| hits.push((x, y, z)));
+    assert_eq!(hits, vec![(15, 63, 15)]);
+    save.DataVersion = 2230;
+    assert!(read(&save).is_err());
+}
+
+#[test]
+fn compact_palettes_support_plain_and_wrapped_identifiers() {
+    use serde_json::json;
+    let mut data = vec![0i64; 256];
+    data[0] = 1;
+    let bytes = fastnbt::to_bytes(&Fixture {
+        xPos: -1,
+        zPos: -33,
+        sections: vec![
+            Section {
+                Y: 0,
+                block_states: States {
+                    palette: vec![json!("minecraft:bedrock")],
+                    data: None,
+                },
+            },
+            Section {
+                Y: 1,
+                block_states: States {
+                    palette: vec![
+                        json!({"":"minecraft:stone"}),
+                        json!({"id":"minecraft:oak_leaves","properties":{"distance":"2"}}),
+                    ],
+                    data: Some(LongArray::new(data)),
+                },
+            },
+        ],
+    })
+    .unwrap();
+    let dir = region(3, &bytes);
+    let chunk = World::open(dir.path()).unwrap().chunk((-1, -33)).unwrap();
+    assert_eq!(chunk.column(0, Some(1)).unwrap().1.short(), "bedrock");
+    assert_eq!(chunk.column(1, None).unwrap().1.short(), "stone");
+    let leaves = chunk.column(0, Some(16)).unwrap().1;
+    assert_eq!(leaves.short(), "oak_leaves");
+    assert_eq!(leaves.state(), "distance=2");
+}
+
+#[test]
+fn empty_regions_are_placeholders_but_partial_headers_are_reported() {
+    let dir = region(3, &nbt());
+    let path = dir.path().join("region/r.0.0.mca");
+    fs::write(&path, []).unwrap();
+    assert!(World::open(dir.path()).unwrap().warnings.is_empty());
+    fs::write(&path, [0; 100]).unwrap();
+    assert_eq!(World::open(dir.path()).unwrap().warnings.len(), 1);
+}

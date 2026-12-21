@@ -84,55 +84,53 @@ pub fn dots(p: &Painter, r: Rect) {
     }
 }
 
-// A floating cutaway. Draw diagonals from rear to front to keep faces occluded.
+// Each cell is a complete stack. Back-to-front order keeps the tops occluded.
 pub fn island(ui: &Ui, c: Pos2) {
     let t = ui.input(|i| i.time) as f32;
     let p = ui.painter();
-    for sum in 0..=12 {
-        for x in 0..=6 {
+    let c = c + vec2(0., 3. * (t * 1.3).sin() + 8.);
+    for sum in 0i32..=18 {
+        for x in 0i32..=9 {
             let z = sum - x;
-            if !(0..=6).contains(&z) || ((x - 3) * (x - 3) + (z - 3) * (z - 3) > 14) {
+            if !(0..=9).contains(&z) {
                 continue;
             }
-            let stream = x == 3 + ((z / 2) % 2);
-            let h = if stream {
+            let r = (x * 2 - 9) * (x * 2 - 9) + (z * 2 - 9) * (z * 2 - 9);
+            if r > 144 {
+                continue;
+            }
+            let river = x == 4 + (z / 3) % 2 || x == 5;
+            let top = if river {
                 0
-            } else if x < 3 && z < 4 {
-                3 + (x + z) % 2
-            } else {
-                1 + (x * 3 + z) % 2
-            };
-            let depth = if (x - 3) * (x - 3) + (z - 3) * (z - 3) < 8 {
-                4
-            } else {
+            } else if x <= 3 && z <= 5 {
+                3 - i32::from(x == 3 || z == 5)
+            } else if x >= 7 && z <= 5 {
                 2
+            } else {
+                1
             };
-            for y in -depth..=h {
-                let color = if y == h && stream {
-                    [86, 159, 207]
-                } else if y == h {
-                    [122 + (x * 7 + z * 9) % 41, 208, 154]
-                } else if y >= h - 2 {
-                    [149, 107, 81]
-                } else if x + z == 9 && y == -2 {
-                    [237, 160, 76]
-                } else {
-                    [101, 113, 129]
-                };
-                let a = c + vec2(
-                    (x - z) as f32 * 13.,
-                    (sum - 6) as f32 * 6.5 - y as f32 * 13. + 3. * (t * 1.3).sin(),
+            let bottom = if r < 35 {
+                -6
+            } else if r < 90 {
+                -5
+            } else {
+                -3
+            };
+            let cube = |y: i32, rgb: [u8; 3]| {
+                let top = c + vec2(
+                    (x - z) as f32 * 11.,
+                    (sum - 9) as f32 * 5.5 - y as f32 * 10.,
                 );
-                let b = a + vec2(13., 6.5);
-                let d = a + vec2(-13., 6.5);
-                let e = a + vec2(0., 13.);
-                let v = vec2(0., 13.);
+                let right = top + vec2(11., 5.5);
+                let left = top + vec2(-11., 5.5);
+                let front = top + vec2(0., 11.);
+                let down = vec2(0., 10.);
                 for (face, f) in [
-                    ([a, b, e, d], 1.),
-                    ([d, e, e + v, d + v], 0.8),
-                    ([e, b, b + v, e + v], 0.59),
+                    ([top, right, front, left], 1.),
+                    ([left, front, front + down, left + down], 0.79),
+                    ([front, right, right + down, front + down], 0.57),
                 ] {
-                    let [r, g, b] = color.map(|v| (v as f32 * f) as u8);
+                    let [r, g, b] = rgb.map(|v| (v as f32 * f) as u8);
                     let fill = Color32::from_rgb(r, g, b);
                     p.add(Shape::convex_polygon(
                         face.to_vec(),
@@ -140,9 +138,44 @@ pub fn island(ui: &Ui, c: Pos2) {
                         Stroke::new(0.6_f32, fill),
                     ));
                 }
+            };
+            for y in bottom..=top {
+                let n = (x * 19 + z * 7 - y * 11).rem_euclid(23) as u8;
+                let color = if y == top && river {
+                    [76, 165 + n, 207]
+                } else if y == top {
+                    [129 + n, 197 + n / 2, 121]
+                } else if y >= top - 2 {
+                    [158 + n, 112, 83]
+                } else if n == 12 {
+                    [110, 232, 200]
+                } else {
+                    [102 + n, 116 + n, 137 + n]
+                };
+                cube(y, color);
+            }
+            for (a, b, base, h) in [(1, 2, 3, 5), (7, 3, 2, 4), (2, 7, 1, 3)] {
+                let d = (x - a).abs() + (z - b).abs();
+                if d == 0 {
+                    cube(base + 1, [137, 86, 51]);
+                }
+                for k in 2..=h {
+                    if d == 0 || k < h && d <= 1 {
+                        cube(
+                            base + k,
+                            [54 + 6 * k as u8, 128 + 8 * k as u8, 101 + 5 * k as u8],
+                        );
+                    }
+                }
+            }
+            if z == 7 && (3..=7).contains(&x) {
+                cube(2, [217, 157, 94]);
+                if x == 3 || x == 7 {
+                    cube(3, [255, 189 + (t * 4.).sin().mul_add(12., 12.) as u8, 95]);
+                }
             }
         }
     }
     ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(40));
+        .request_repaint_after(std::time::Duration::from_millis(48));
 }
