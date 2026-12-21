@@ -1,0 +1,11 @@
+# Asymptotic build plan
+
+Keep the game in charge of play, accounts and networking. Give the expensive work to a standalone Rust application. Opening a save must work with Minecraft closed. Joining a world must work with the analysis window closed.
+
+1. Index saved Anvil chunks by their region headers. Decode palettes and packed states on demand. Check negative coordinates, corrupt data, section boundaries and compression against generated fixtures.
+2. Build a native map around the cursor. Pan, zoom, cut through the terrain, inspect exact states, find buried blocks and export results. Keep disk and decompression work off the render thread.
+3. Add a client-only Fabric module for Java Edition 26.1.2. Show a compact inspector and player radar in game. Sample a pinned circuit every client tick. Send local snapshots to Rust without changing packets or requiring a server mod.
+4. Give live data a separate view with player search, tracking and a signal history. Discard stale sessions. Treat local input as untrusted.
+5. Ship a static GitHub Pages introduction with an original voxel illustration. Document setup, controls and contribution checks. Test packaged builds, data paths and layout.
+
+Each step should leave an independently reviewable commit. Keep worlds, game libraries, accounts and generated build products out of source control.

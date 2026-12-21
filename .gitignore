@@ -1,0 +1,4 @@
+/target/
+/.tools/
+/bridge/build/
+.DS_Store
