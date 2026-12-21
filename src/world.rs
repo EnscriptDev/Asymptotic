@@ -48,7 +48,7 @@ impl World {
                     .push(format!("{}: {e}", name.to_string_lossy()));
                 continue;
             }
-            for (i, slot) in header.chunks_exact(4).enumerate() {
+            for (i, &slot) in header.as_chunks::<4>().0.iter().enumerate() {
                 if slot == [0; 4] {
                     continue;
                 }
