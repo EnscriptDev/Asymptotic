@@ -19,6 +19,8 @@ struct Cached {
     used: u64,
 }
 pub struct Atlas {
+    dimensions: Vec<(&'static str, std::path::PathBuf)>,
+    switch: Option<std::path::PathBuf>,
     world: Arc<World>,
     loader: Loader,
     cache: HashMap<Key, Cached>,
@@ -44,6 +46,8 @@ impl Atlas {
         let (x, z) = world.center();
         let world = Arc::new(world);
         Self {
+            dimensions: crate::saves::dimensions(&world.path),
+            switch: None,
             loader: Loader::new(ctx, world.clone()),
             world,
             cache: HashMap::new(),
@@ -163,7 +167,7 @@ impl Atlas {
         }));
     }
 
-    pub fn show(&mut self, ctx: &Context) {
+    pub fn show(&mut self, ctx: &Context) -> Option<std::path::PathBuf> {
         self.poll(ctx);
         SidePanel::right("atlas-tools")
             .resizable(false)
@@ -175,10 +179,29 @@ impl Atlas {
         CentralPanel::default()
             .frame(Frame::new().fill(BG))
             .show(ctx, |ui| self.canvas(ui));
+        self.switch.take()
     }
 
     fn controls(&mut self, ui: &mut Ui) {
-        ui.heading(self.name());
+        ui.horizontal(|ui| {
+            ui.heading(self.name());
+            if ui.button("Reload").clicked() {
+                self.switch = Some(self.world.path.clone());
+            }
+        });
+        if self.dimensions.len() > 1 {
+            ui.horizontal(|ui| {
+                for (label, path) in &self.dimensions {
+                    if ui
+                        .selectable_label(*path == self.world.path, *label)
+                        .clicked()
+                        && *path != self.world.path
+                    {
+                        self.switch = Some(path.clone());
+                    }
+                }
+            });
+        }
         caption(ui, &format!("{} chunks", self.world.count));
         if !self.world.warnings.is_empty() {
             ui.colored_label(GOLD, &self.world.warnings[0]);

@@ -225,7 +225,12 @@ fn run(
             user,
             install_only,
         } => {
-            instance.prepare(&bundle)?;
+            let resources = if cfg!(target_os = "macos") && bundle.ends_with("Contents/MacOS") {
+                bundle.parent().unwrap().join("Resources")
+            } else {
+                bundle.clone()
+            };
+            instance.prepare(&resources)?;
             game_args(&mut cmd, instance, user.as_deref(), *install_only)?;
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
             if matches!(instance.profile.game.as_str(), "1.16.5" | "1.18.2") {

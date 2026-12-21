@@ -48,6 +48,8 @@ pub struct Frame {
     session: String,
     pub tick: u64,
     pub dimension: String,
+    #[serde(default)]
+    pub game: String,
     pub me: Point,
     pub yaw: f32,
     pub players: Vec<Point>,
@@ -61,6 +63,7 @@ impl Frame {
         self.version == 1
             && self.session.len() <= 64
             && self.dimension.len() <= 256
+            && self.game.len() <= 32
             && self.yaw.is_finite()
             && self.me.valid()
             && self.players.len() <= 128

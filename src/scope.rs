@@ -64,7 +64,7 @@ impl Scope {
                             }
                         } else {
                             ui.heading("Waiting for Minecraft");
-                            caption(ui, "Alt I   Inspector       Alt R   Radar");
+                            caption(ui, "F8   Tools     Alt I   Inspector     Alt R   Radar");
                         }
                     });
                 });
@@ -79,6 +79,9 @@ impl Scope {
             .frame(Frame::new().fill(PANEL).inner_margin(18))
             .show(ctx, |ui| {
                 ScrollArea::vertical().show(ui, |ui| {
+                    if !f.game.is_empty() {
+                        caption(ui, &format!("JAVA   {}", f.game));
+                    }
                     ui.heading(
                         f.dimension
                             .strip_prefix("minecraft:")
