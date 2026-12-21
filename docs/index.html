@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Asymptotic · Minecraft Java Edition</title>
-  <meta name="description" content="An offline map and live instruments for technical Minecraft. Inspect blocks, trace redstone and track nearby players with Rust and Fabric.">
+  <meta name="description" content="A standalone launcher for technical Minecraft. Manage Fabric instances, map local saves, inspect blocks and trace redstone.">
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script defer src="terrain.js"></script>
@@ -14,23 +14,40 @@
   <header>
     <a class="brand" href="./"><img src="mark.svg" alt="" width="29" height="29">Asymptotic</a>
     <nav>
-      <a href="https://github.com/EnscriptDev/Asymptotic/blob/main/docs/controls.md">Controls</a>
-      <a href="https://github.com/EnscriptDev/Asymptotic">GitHub <span aria-hidden="true">↗</span></a>
+      <a href="downloads.html">Downloads</a>
+      <a href="#guide">Guide</a>
+      <a class="source" href="https://github.com/EnscriptDev/Asymptotic">GitHub ↗</a>
     </nav>
   </header>
   <main>
-    <section>
-      <p class="edition">Minecraft Java Edition</p>
-      <h1>Asymptotic</h1>
-      <p class="lede">A workbench for technical Minecraft. Map a save offline, follow a redstone pulse, or find nearby players in game.</p>
-      <a class="download" href="https://github.com/EnscriptDev/Asymptotic#setup">Get started <span aria-hidden="true">→</span></a>
+    <section class="hero">
+      <div>
+        <p class="edition">Minecraft Java Edition</p>
+        <h1>Asymptotic</h1>
+        <p class="lede">A standalone launcher for technical Minecraft. Keep separate builds for each server, map saves offline and trace redstone in game.</p>
+        <a class="download" href="downloads.html">Download <span aria-hidden="true">→</span></a>
+      </div>
+      <figure>
+        <canvas width="640" height="600" aria-label="An isometric cutaway of a forested ridge above a winding stream"></canvas>
+      </figure>
     </section>
-    <figure>
-      <canvas width="640" height="600" aria-label="An isometric cutaway of a forested ridge above a winding stream"></canvas>
-    </figure>
+    <section id="guide" class="guide">
+      <figure><img loading="lazy" src="launcher.png" alt="Asymptotic running with the default Java 1.21.1 instance"></figure>
+      <div>
+        <p class="edition">Quick start</p>
+        <h2>From launch to live</h2>
+        <h3>Play</h3>
+        <p>Create an instance for your server’s version. Sign in with Microsoft or start the demo. The first launch installs Java, Minecraft and Fabric.</p>
+        <h3>Map</h3>
+        <p>Open a local save. Click a block, search for its ID or cut through the terrain at a specific height.</p>
+        <h3>Live</h3>
+        <p>Press <kbd>F8</kbd> in game. Pin a block to graph its signal or turn on radar to track nearby players.</p>
+        <a href="https://github.com/EnscriptDev/Asymptotic/blob/main/docs/controls.md">All controls ↗</a>
+      </div>
+    </section>
   </main>
   <footer>
-    <span>Java 26.1.2 &nbsp; / &nbsp; Fabric</span>
+    <a href="https://github.com/EnscriptDev/Asymptotic">GitHub ↗</a>
     <a href="https://github.com/EnscriptDev/Asymptotic/blob/main/CONTRIBUTING.md">Contribute</a>
   </footer>
 </body>
