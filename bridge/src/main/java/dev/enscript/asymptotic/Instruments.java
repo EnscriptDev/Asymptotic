@@ -2,17 +2,20 @@ package dev.enscript.asymptotic;
 
 import com.google.gson.Gson;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.KeyEvent;
+import dev.enscript.asymptotic.Readings.Point;
+import dev.enscript.asymptotic.Readings.Probe;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import java.util.Collections;
+import java.util.stream.Collectors;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -26,91 +29,104 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 public final class Instruments {
+    // Stable GLFW input values, independent of the bundled native bindings.
+    private static final int KEY_F8 = 297, ALT = 4, PRESS = 1, RELEASE = 0;
     private static final int MINT = 0xff85e5ba, WHITE = 0xfff0f1ee, PANEL = 0xcb11171b;
     private static final Gson JSON = new Gson();
     private static final InetSocketAddress TARGET = new InetSocketAddress("127.0.0.1", 42781);
     private static DatagramChannel channel;
-    private static boolean inspect, radar, linkError;
+    static boolean inspect, radar;
+    private static boolean linkError;
     private static ClientLevel world;
-    private static BlockPos pin;
-    private static String session, focus;
-    private static boolean cycle;
+    static BlockPos pin;
+    private static String session;
+    static String focus;
+    static int range = 96;
     private static long tick;
-    private static Frame frame;
+    private static Readings frame;
 
-    record Point(String name, double x, double y, double z, int ping) {
-        static Point of(Player p, Minecraft game) {
-            var info = game.getConnection().getPlayerInfo(p.getUUID());
-            return new Point(p.getScoreboardName(), p.getX(), p.getY(), p.getZ(),
-                    info == null ? -1 : info.getLatency());
-        }
+    private static final String GAME = FabricLoader.getInstance().getModContainer("minecraft").get()
+            .getMetadata().getVersion().getFriendlyString();
+
+    private static Point point(Player p, Minecraft game) {
+        PlayerInfo info = game.getConnection().getPlayerInfo(p.getUUID());
+        return new Point(p.getScoreboardName(), p.getX(), p.getY(), p.getZ(),
+                info == null ? -1 : info.getLatency());
     }
 
-    record Probe(String id, int x, int y, int z, int light, int sky, int input, int signal,
-                 Map<String, String> state) {
-        static Probe read(BlockPos pos) {
-            if (pos == null || !world.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) return null;
-            var block = world.getBlockState(pos);
-            var state = new TreeMap<String, String>();
-            block.getValues().forEach(v -> state.put(v.property().getName(), v.valueName()));
-            int input = world.getBestNeighborSignal(pos);
-            int signal = block.getOptionalValue(BlockStateProperties.POWER).orElseGet(() ->
-                    block.getOptionalValue(BlockStateProperties.POWERED).map(on -> on ? 15 : 0).orElse(input));
-            return new Probe(BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString(),
-                    pos.getX(), pos.getY(), pos.getZ(), world.getBrightness(LightLayer.BLOCK, pos),
-                    world.getBrightness(LightLayer.SKY, pos), input, signal, state);
-        }
+    private static Probe probe(BlockPos pos) {
+        if (pos == null || !world.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) return null;
+        BlockState block = world.getBlockState(pos);
+        Map<String, String> state = new TreeMap<>();
+        Blocks.properties(block, state);
+        return new Probe(Blocks.id(block), pos.getX(), pos.getY(), pos.getZ(),
+                world.getBrightness(LightLayer.BLOCK, pos), world.getBrightness(LightLayer.SKY, pos),
+                world.getBestNeighborSignal(pos), state);
     }
-
-    record Frame(int version, String session, long tick, String dimension, Point me, float yaw,
-                 List<Point> players, boolean radar, boolean pinned, Probe probe) {}
 
     private static BlockPos target(Minecraft game) {
-        return game.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
-                ? hit.getBlockPos().immutable() : null;
+        if (!(game.hitResult instanceof BlockHitResult) || game.hitResult.getType() != HitResult.Type.BLOCK)
+            return null;
+        return ((BlockHitResult)game.hitResult).getBlockPos().immutable();
     }
 
-    public static boolean key(int action, KeyEvent event) {
-        var game = Minecraft.getInstance();
-        if (game.level == null || game.screen != null || action == GLFW.GLFW_RELEASE
-                || event.modifiers() != GLFW.GLFW_MOD_ALT) return false;
-        boolean press = action == GLFW.GLFW_PRESS;
-        switch (event.key()) {
-            case GLFW.GLFW_KEY_I -> {
-                if (press) {
-                    inspect = !inspect;
-                    if (!inspect) pin = null;
-                }
-            }
-            case GLFW.GLFW_KEY_R -> {
-                if (press) {
-                    radar = !radar;
-                    focus = null;
-                    cycle = false;
-                }
-            }
-            case GLFW.GLFW_KEY_T -> {
-                if (press) {
-                    radar = true;
-                    cycle = true;
-                }
-            }
-            case GLFW.GLFW_KEY_P -> {
-                if (press) {
-                    inspect = true;
-                    pin = pin == null ? target(game) : null;
-                }
-            }
-            default -> { return false; }
+    public static boolean key(int action, int key, int modifiers) {
+        Minecraft game = Minecraft.getInstance();
+        if (game.level == null || game.player == null || action == RELEASE) return false;
+        if (key == KEY_F8 && modifiers == 0) {
+            if (action != PRESS) return true;
+            if (ClientApi.screen(game) instanceof ToolsScreen) ClientApi.open(game, null);
+            else if (ClientApi.screen(game) == null) ClientApi.open(game, new ToolsScreen(target(game)));
+            else return false;
+            return true;
         }
+        if (ClientApi.screen(game) != null || modifiers != ALT) return false;
+        if ("IRTP".indexOf(key) < 0) return false;
+        if (action == PRESS) action(game, key);
         return true;
+    }
+
+    static void action(Minecraft game, int key) {
+        switch (key) {
+            case 'I':
+                inspect = !inspect;
+                if (!inspect) pin = null;
+                break;
+            case 'R':
+                radar = !radar;
+                focus = null;
+                break;
+            case 'T':
+                selectNext(game);
+                break;
+            case 'P':
+                inspect = true;
+                pin = pin == null ? target(game) : null;
+                break;
+            default: break;
+        }
+    }
+
+    private static List<Point> players(Minecraft game) {
+        Player me = game.player;
+        return game.level.players().stream()
+                .filter(p -> p != me && !ClientApi.removed(p))
+                .sorted(Comparator.comparingDouble(p -> me.distanceToSqr(p)))
+                .limit(128).map(p -> point(p, game)).collect(Collectors.toList());
+    }
+
+    static void selectNext(Minecraft game) {
+        if (game.level == null || game.player == null || game.getConnection() == null) return;
+        radar = true;
+        focus = players(game).stream().map(p -> p.name)
+                .filter(name -> focus == null || name.compareTo(focus) > 0)
+                .min(String::compareTo).orElse(null);
     }
 
     public static void tick(Minecraft game) {
         if (world != game.level) {
             world = game.level;
             focus = null;
-            cycle = false;
             if (world == null) inspect = radar = false;
             frame = null;
             pin = null;
@@ -122,42 +138,32 @@ public final class Instruments {
             return;
         }
         if (game.isPaused()) return;
-        var me = game.player;
-        var players = radar ? world.players().stream()
-                .filter(p -> p != me && !p.isRemoved())
-                .sorted(Comparator.comparingDouble(p -> me.distanceToSqr(p)))
-                .limit(128).map(p -> Point.of(p, game)).toList() : List.<Point>of();
+        Player me = game.player;
+        List<Point> players = radar ? players(game) : Collections.emptyList();
         if (focus != null && players.stream().noneMatch(p -> p.name.equals(focus))) focus = null;
-        if (cycle) {
-            // Cycle alphabetically so that moving players never reorder the controls.
-            focus = players.stream().map(Point::name)
-                    .filter(name -> focus == null || name.compareTo(focus) > 0)
-                    .min(String::compareTo).orElse(null);
-            cycle = false;
-        }
-        frame = new Frame(1, session, ++tick, world.dimension().identifier().toString(),
-                Point.of(me, game), me.getYRot(), players, radar, pin != null,
-                inspect ? Probe.read(pin != null ? pin : target(game)) : null);
+        frame = new Readings(session, ++tick, Blocks.dimension(world), GAME, point(me, game),
+                ClientApi.yaw(me), players, radar, pin != null,
+                inspect ? probe(pin != null ? pin : target(game)) : null);
         try {
             if (channel == null) {
                 channel = DatagramChannel.open();
                 channel.configureBlocking(false);
                 channel.bind(new InetSocketAddress("127.0.0.1", 0));
             }
-            var bytes = JSON.toJson(frame).getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = JSON.toJson(frame).getBytes(StandardCharsets.UTF_8);
             linkError = bytes.length > 60000 || channel.send(ByteBuffer.wrap(bytes), TARGET) == 0;
         } catch (IOException ex) {
             linkError = true;
         }
     }
 
-    public static void draw(GuiGraphicsExtractor g) {
-        var game = Minecraft.getInstance();
-        if (frame == null || game.options.hideGui || game.screen != null || world != game.level) return;
+    public static void draw(Canvas g) {
+        Minecraft game = Minecraft.getInstance();
+        if (frame == null || ClientApi.hidden(game) || ClientApi.screen(game) != null || world != game.level) return;
         if (inspect) {
-            int width = Math.min(210, g.guiWidth() - (radar ? 110 : 18));
-            var font = game.font;
-            var b = frame.probe;
+            int width = Math.min(210, game.getWindow().getGuiScaledWidth() - (radar ? 110 : 18));
+            Font font = game.font;
+            Probe b = frame.probe;
             g.fill(7, 7, 7 + width, b == null ? 25 : 60, PANEL);
             g.fill(7, 7, 9, b == null ? 25 : 60, MINT);
             String title = b == null ? (pin == null ? "Inspector" : "Pin out of range")
@@ -165,7 +171,7 @@ public final class Instruments {
             g.text(font, font.plainSubstrByWidth(title, width - 12), 14, 12, MINT);
             if (b != null) {
                 g.text(font, b.x + "  " + b.y + "  " + b.z, 14, 24, WHITE);
-                var text = b.state.toString();
+                String text = b.state.toString();
                 g.text(font, font.plainSubstrByWidth(text.substring(1, text.length() - 1),
                         width - 12), 14, 35, WHITE);
                 g.text(font, "Light " + b.light + " / " + b.sky + "   In " + b.input
@@ -176,8 +182,8 @@ public final class Instruments {
         if (linkError) g.text(game.font, "Local link unavailable", 9, 65, 0xffff9966);
     }
 
-    private static void drawRadar(GuiGraphicsExtractor g, Minecraft game) {
-        int cx = g.guiWidth() - 48, cy = 48;
+    private static void drawRadar(Canvas g, Minecraft game) {
+        int cx = game.getWindow().getGuiScaledWidth() - 48, cy = 48;
         g.fill(cx - 41, 7, cx + 41, 89, PANEL);
         g.fill(cx, 8, cx + 1, 88, 0x553a5756);
         g.fill(cx - 40, cy, cx + 40, cy + 1, 0x553a5756);
@@ -185,9 +191,9 @@ public final class Instruments {
         double yaw = Math.toRadians(frame.yaw);
         double co = Math.cos(yaw), si = Math.sin(yaw);
         Point tracked = null;
-        for (var p : frame.players) {
+        for (Point p : frame.players) {
             double dx = p.x - frame.me.x, dz = p.z - frame.me.z;
-            double scale = 37 / Math.max(96, Math.hypot(dx, dz));
+            double scale = 37 / Math.max(range, Math.hypot(dx, dz));
             int x = cx + (int)Math.round((-dx * co - dz * si) * scale);
             int y = cy + (int)Math.round((dx * si - dz * co) * scale);
             if (p.name.equals(focus)) {
@@ -199,12 +205,12 @@ public final class Instruments {
             }
         }
         if (!frame.players.isEmpty()) {
-            var p = tracked == null ? frame.players.getFirst() : tracked;
+            Point p = tracked == null ? frame.players.get(0) : tracked;
             int d = (int)Math.round(Math.sqrt(Math.pow(p.x-frame.me.x, 2)
                     + Math.pow(p.y-frame.me.y, 2) + Math.pow(p.z-frame.me.z, 2)));
             int dy = (int)Math.round(p.y - frame.me.y);
             String label = p.name + "  " + d + "m  Y" + (dy >= 0 ? "+" : "") + dy;
-            g.text(game.font, label, g.guiWidth() - 8 - game.font.width(label), 93, tracked == null ? WHITE : MINT);
-        } else g.text(game.font, "96m", cx - 36, 75, WHITE);
+            g.text(game.font, label, game.getWindow().getGuiScaledWidth() - 8 - game.font.width(label), 93, tracked == null ? WHITE : MINT);
+        } else g.text(game.font, range + "m", cx - 36, 75, WHITE);
     }
 }

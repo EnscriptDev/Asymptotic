@@ -5,3 +5,10 @@ pluginManagement {
     }
 }
 rootProject.name = 'asymptotic'
+
+def mc = providers.gradleProperty('mc').getOrElse('26.1.2')
+def target = new groovy.json.JsonSlurper().parse(file('targets.json'))[mc]
+if (!target) throw new GradleException("Unsupported Minecraft version: ${mc}")
+gradle.ext.gameVersion = mc
+gradle.ext.platform = target
+rootProject.buildFileName = mc.startsWith('1.') ? 'remap.gradle' : 'build.gradle'
