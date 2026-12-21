@@ -24,7 +24,10 @@ pub struct World {
 
 impl World {
     pub fn open(root: &Path) -> Result<Self> {
-        let path = if root.join("region").is_dir() {
+        let modern = root.join("dimensions/minecraft/overworld/region");
+        let path = if modern.is_dir() {
+            modern
+        } else if root.join("region").is_dir() {
             root.join("region")
         } else {
             root.into()

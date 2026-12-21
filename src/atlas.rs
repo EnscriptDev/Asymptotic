@@ -67,7 +67,9 @@ impl Atlas {
 
     pub fn name(&self) -> String {
         let path = &self.world.path;
-        let folder = if path.ends_with("region") {
+        let folder = if path.ends_with("dimensions/minecraft/overworld/region") {
+            path.ancestors().nth(4).unwrap_or(path)
+        } else if path.ends_with("region") {
             path.parent().unwrap_or(path)
         } else {
             path

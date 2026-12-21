@@ -154,3 +154,35 @@ fn map_inspection_and_export_agree_across_negative_tile_boundaries() {
     assert_eq!(pixels[19], 0);
     assert_eq!(pixels[323], 0);
 }
+
+#[test]
+fn modern_dimensions_resolve_from_save_or_region() {
+    let dir = region(3, &nbt());
+    let dimension = dir.path().join("dimensions/minecraft/overworld");
+    fs::create_dir_all(&dimension).unwrap();
+    let path = dimension.join("region");
+    fs::rename(dir.path().join("region"), &path).unwrap();
+    for root in [dir.path(), &dimension, &path] {
+        assert_eq!(World::open(root).unwrap().count, 1);
+    }
+}
+
+#[test]
+fn survey_commands_return_consistent_json_lines() {
+    let dir = region(3, &nbt());
+    let run = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_survey"))
+            .arg(dir.path())
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let block = run(&["get", "-4", "-16", "-528"]);
+    let matches = run(&["find", "lever"]);
+    assert!(block.status.success() && matches.status.success());
+    assert_eq!(block.stdout, matches.stdout);
+    let json: serde_json::Value = serde_json::from_slice(&block.stdout).unwrap();
+    assert_eq!(json["state"]["powered"], "true");
+    assert!(run(&["check"]).status.success());
+    assert!(!run(&["get", "0", "0", "0"]).status.success());
+}
