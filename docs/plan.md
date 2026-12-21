@@ -1,6 +1,6 @@
 # Asymptotic build plan
 
-Keep the game in charge of play, accounts and networking. Give the expensive work to a standalone Rust application. Opening a save must work with Minecraft closed. Joining a world must work with the analysis window closed.
+Keep the game in charge of simulation and server connections. Give the expensive work to a standalone Rust application. Opening a save must work with Minecraft closed. Joining a world must work with the analysis window closed.
 
 1. Index saved Anvil chunks by their region headers. Decode palettes and packed states on demand. Check negative coordinates, corrupt data, section boundaries and compression against generated fixtures.
 2. Build a native map around the cursor. Pan, zoom, cut through the terrain, inspect exact states, find buried blocks and export results. Keep disk and decompression work off the render thread.
@@ -12,6 +12,7 @@ Each step should leave an independently reviewable commit. Keep worlds, game lib
 
 ## 0.2 release
 
+- Launch isolated Fabric instances from Rust. Share only the library cache and account store. Provide demo play, Microsoft sign-in, Java provisioning, mod switches, a memory limit and quick join.
 - Normalize old and new chunk layouts at the reader boundary. Preserve a single map, state query and export path for mixed saves.
 - Compile a shared set of instruments against each supported version. Isolate rendering, input and game API changes in small adapters. Exercise the jars with matching runtimes.
 - Make controls discoverable inside the game. Let desktop users open local saves and change dimensions directly. Keep manual folder selection available.
