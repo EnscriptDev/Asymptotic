@@ -1,6 +1,6 @@
 # Contributing
 
-Start with [setup](README.md#setup) and the [data flow](docs/architecture.md). Keep each change small enough to review with its tests.
+Start with [setup](README.md#build) and the [data flow](docs/architecture.md). Keep each change small enough to review with its tests.
 
 ## Checks
 
@@ -10,15 +10,21 @@ From the repository root, run the checks for the components you touched.
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
-bridge/gradlew -p bridge build
+bridge/gradlew -p bridge -Pmc=1.20.1 build
 node --check docs/terrain.js
 ```
 
 For map changes, add a generated fixture in `tests/anvil.rs`. Include negative coordinates or a section boundary. Keep personal saves, game files and captured player data out of Git.
 
-For live changes, run `bridge/gradlew -p bridge runClient` with JDK 25. Create a disposable world, inspect and pin a block, then compare its state with `survey get` after closing the world. Check that pausing clears stale readings. Test player changes with a second client on a server you control.
+For launcher changes, point `ASYMPTOTIC_HOME` at an empty temporary directory. Build the complete bundle, create two instances and verify that a mod change in one leaves the other untouched. Keep account files, sign-in codes and raw launch arguments out of reports.
 
-For the site, open `docs/index.html` directly. Check a narrow phone, desktop, keyboard focus and reduced motion. GitHub Pages serves `main` from `/docs`.
+For live changes, select the target with `-Pmc` and build with JDK 25. On Windows use `bridge\gradlew.bat`. Test the jar in `bridge/build/<version>/libs/` in a fresh Fabric instance. Create a disposable world, inspect and pin a block, then compare its state with `survey get` after closing the world. Check that pausing clears stale readings. Test player changes with a second client on a server you control.
+
+Add game versions in [targets.json](bridge/targets.json). Put version-specific code in the smallest applicable adapter. Keep the wire format stable. Run `python3 scripts/package.py bridges` to build all targets and Prism imports. The desktop packaging step expects those jars in `dist/release/`.
+
+For the site, open `docs/index.html` and `docs/downloads.html` directly. Check a narrow phone, desktop, keyboard focus and reduced motion. GitHub Pages serves `main` from `/docs`.
+
+For a release, collect the four desktop archives, jars and Prism imports from one successful Bundles run in an empty folder. Update the download links, then run `python3 -B scripts/verify_release.py FOLDER`. It checks the contents against the version matrix and writes `SHA256SUMS`. Publish the matching files and verify their public digests before deploying Pages.
 
 ## Pull requests
 

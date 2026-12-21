@@ -1,10 +1,10 @@
 # Controls
 
-[Setup](../README.md#setup) · [Data flow](architecture.md)
+[Setup](../README.md#setup) · [Launcher](launcher.md) · [Data flow](architecture.md)
 
 ## Map
 
-Drop a save or press **Ctrl O** (**Cmd O** on macOS). The map opens near the saved chunk closest to the origin. North is up.
+Pick a world from **Map**, drop a save folder or press **Ctrl O** (**Cmd O** on macOS). The map opens near the saved chunk closest to the origin. North is up.
 
 | Action | Control |
 | --- | --- |
@@ -20,11 +20,13 @@ Drop a save or press **Ctrl O** (**Cmd O** on macOS). The map opens near the sav
 
 Search counts all matches and shows the nearest 64 by horizontal distance from the map center when the search began. Use [survey](../README.md#scripting) for all coordinates.
 
-Surface shows the highest saved non-air block in each column, including foliage, water and Nether roof blocks. A slice shows saved air in charcoal. Unsaved terrain is transparent. Colors are approximate. Click for the exact state. Export covers the visible rectangle up to 8,192 blocks on each side, without controls or grid lines.
+Surface shows the highest saved non-air block in each column, including foliage, water and Nether roof blocks. A slice shows saved air in charcoal. Unsaved terrain is transparent. Colors are approximate. Click for the saved state. Compact palettes can omit default properties that the live game displays. Export covers the visible rectangle up to 8,192 blocks on each side, without controls or grid lines.
 
-To switch dimensions, open a dimension’s `region` directory. Look under `dimensions/minecraft/` in modern saves or `DIM-1` and `DIM1` in older ones. Reopen a save to refresh its index.
+Use **World**, **Nether** or **End** to switch between saved dimensions. Open a custom dimension’s `region` directory directly. **Reload** rebuilds the index. **Worlds** returns to the save list.
 
 ## In game
+
+Press **F8** to open or close the tool menu. Aim at a block first to pin it from the menu. On macOS, use Option for Alt.
 
 | Key | Action |
 | --- | --- |
@@ -34,7 +36,7 @@ To switch dimensions, open a dimension’s `region` directory. Look under `dimen
 | Alt T | Cycle targets alphabetically, then return to nearest |
 | F1 | Hide the game HUD |
 
-The radar turns with you. Up is forward. Its range is 96 blocks. The edge shows the direction of more distant players. The label gives three-dimensional distance and relative height. A white marker identifies a selected target. The HUD shows the nearest 128 loaded remote players at most.
+The radar turns with you. Up is forward. Choose 48, 96 or 192 blocks in the menu. The default is 96. The edge shows the direction of more distant players. The label gives three-dimensional distance and relative height. A white marker identifies a selected target. The HUD shows the nearest 128 loaded remote players at most.
 
 ## Live
 
