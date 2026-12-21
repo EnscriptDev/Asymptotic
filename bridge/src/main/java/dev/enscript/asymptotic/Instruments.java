@@ -33,7 +33,8 @@ public final class Instruments {
     private static boolean inspect, radar, linkError;
     private static ClientLevel world;
     private static BlockPos pin;
-    private static String session;
+    private static String session, focus;
+    private static boolean cycle;
     private static long tick;
     private static Frame frame;
 
@@ -62,7 +63,7 @@ public final class Instruments {
     }
 
     record Frame(int version, String session, long tick, String dimension, Point me, float yaw,
-                 List<Point> players, boolean pinned, Probe probe) {}
+                 List<Point> players, boolean radar, boolean pinned, Probe probe) {}
 
     private static BlockPos target(Minecraft game) {
         return game.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
@@ -81,7 +82,19 @@ public final class Instruments {
                     if (!inspect) pin = null;
                 }
             }
-            case GLFW.GLFW_KEY_R -> { if (press) radar = !radar; }
+            case GLFW.GLFW_KEY_R -> {
+                if (press) {
+                    radar = !radar;
+                    focus = null;
+                    cycle = false;
+                }
+            }
+            case GLFW.GLFW_KEY_T -> {
+                if (press) {
+                    radar = true;
+                    cycle = true;
+                }
+            }
             case GLFW.GLFW_KEY_P -> {
                 if (press) {
                     inspect = true;
@@ -96,6 +109,9 @@ public final class Instruments {
     public static void tick(Minecraft game) {
         if (world != game.level) {
             world = game.level;
+            focus = null;
+            cycle = false;
+            if (world == null) inspect = radar = false;
             frame = null;
             pin = null;
             session = UUID.randomUUID().toString();
@@ -111,8 +127,16 @@ public final class Instruments {
                 .filter(p -> p != me && !p.isRemoved())
                 .sorted(Comparator.comparingDouble(p -> me.distanceToSqr(p)))
                 .limit(128).map(p -> Point.of(p, game)).toList() : List.<Point>of();
+        if (focus != null && players.stream().noneMatch(p -> p.name.equals(focus))) focus = null;
+        if (cycle) {
+            // Cycle alphabetically so that moving players never reorder the controls.
+            focus = players.stream().map(Point::name)
+                    .filter(name -> focus == null || name.compareTo(focus) > 0)
+                    .min(String::compareTo).orElse(null);
+            cycle = false;
+        }
         frame = new Frame(1, session, ++tick, world.dimension().identifier().toString(),
-                Point.of(me, game), me.getYRot(), players, pin != null,
+                Point.of(me, game), me.getYRot(), players, radar, pin != null,
                 inspect ? Probe.read(pin != null ? pin : target(game)) : null);
         try {
             if (channel == null) {
@@ -159,19 +183,28 @@ public final class Instruments {
         g.fill(cx - 40, cy, cx + 40, cy + 1, 0x553a5756);
         g.fill(cx - 1, cy - 2, cx + 2, cy + 1, MINT);
         double yaw = Math.toRadians(frame.yaw);
+        double co = Math.cos(yaw), si = Math.sin(yaw);
+        Point tracked = null;
         for (var p : frame.players) {
             double dx = p.x - frame.me.x, dz = p.z - frame.me.z;
             double scale = 37 / Math.max(96, Math.hypot(dx, dz));
-            int x = cx + (int)Math.round((-dx * Math.cos(yaw) - dz * Math.sin(yaw)) * scale);
-            int y = cy + (int)Math.round((dx * Math.sin(yaw) - dz * Math.cos(yaw)) * scale);
-            g.fill(x - 1, y - 1, x + 2, y + 2, 0xffffb66e);
+            int x = cx + (int)Math.round((-dx * co - dz * si) * scale);
+            int y = cy + (int)Math.round((dx * si - dz * co) * scale);
+            if (p.name.equals(focus)) {
+                tracked = p;
+                g.fill(x - 3, y - 3, x + 4, y + 4, PANEL);
+                g.fill(x - 2, y - 2, x + 3, y + 3, WHITE);
+            } else {
+                g.fill(x - 1, y - 1, x + 2, y + 2, 0xffffb66e);
+            }
         }
         if (!frame.players.isEmpty()) {
-            var p = frame.players.getFirst();
+            var p = tracked == null ? frame.players.getFirst() : tracked;
             int d = (int)Math.round(Math.sqrt(Math.pow(p.x-frame.me.x, 2)
                     + Math.pow(p.y-frame.me.y, 2) + Math.pow(p.z-frame.me.z, 2)));
-            String label = p.name + "  " + d + "m";
-            g.text(game.font, label, g.guiWidth() - 8 - game.font.width(label), 93, WHITE);
+            int dy = (int)Math.round(p.y - frame.me.y);
+            String label = p.name + "  " + d + "m  Y" + (dy >= 0 ? "+" : "") + dy;
+            g.text(game.font, label, g.guiWidth() - 8 - game.font.width(label), 93, tracked == null ? WHITE : MINT);
         } else g.text(game.font, "96m", cx - 36, 75, WHITE);
     }
 }

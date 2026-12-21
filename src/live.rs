@@ -51,6 +51,8 @@ pub struct Frame {
     pub me: Point,
     pub yaw: f32,
     pub players: Vec<Point>,
+    #[serde(default)]
+    pub radar: bool,
     pub pinned: bool,
     pub probe: Option<Probe>,
 }
@@ -79,6 +81,7 @@ pub struct Feed {
     pub frame: Option<Frame>,
     pub history: VecDeque<(u64, u8)>,
     last: Option<Instant>,
+    pub trails: BTreeMap<String, VecDeque<(u64, f64, f64)>>,
 }
 
 impl Feed {
@@ -100,6 +103,7 @@ impl Feed {
         }
     }
     fn accept(&mut self, data: &[u8], now: Instant) {
+        self.expire(now);
         let Ok(next) = serde_json::from_slice::<Frame>(data) else {
             return;
         };
@@ -111,9 +115,21 @@ impl Feed {
             if same && old.tick >= next.tick {
                 return;
             }
+            if !same {
+                self.trails.clear();
+            }
             if !same || old.target() != next.target() {
                 self.history.clear();
             }
+        }
+        self.trails
+            .retain(|name, _| next.players.iter().any(|p| p.name == *name));
+        for p in &next.players {
+            let trail = self.trails.entry(p.name.clone()).or_default();
+            while trail.front().is_some_and(|&(t, _, _)| next.tick - t >= 100) {
+                trail.pop_front();
+            }
+            trail.push_back((next.tick, p.x, p.z));
         }
         if let Some(p) = &next.probe {
             self.history.push_back((next.tick, p.signal));
@@ -146,6 +162,23 @@ mod tests {
     }
 
     #[test]
+    fn discard_tracks_on_departure_and_session_change() {
+        let mut feed = Feed::default();
+        let now = Instant::now();
+        feed.accept(&sample(20, 3, 1), now);
+        let mut frame: serde_json::Value = serde_json::from_slice(&sample(1, 3, 0)).unwrap();
+        frame["session"] = "b".into();
+        feed.accept(&serde_json::to_vec(&frame).unwrap(), now);
+        assert_eq!(feed.trails["East"].len(), 1);
+        assert_eq!(feed.history.len(), 1);
+        frame["players"] = serde_json::json!([]);
+        frame["tick"] = 2.into();
+        feed.accept(&serde_json::to_vec(&frame).unwrap(), now);
+        assert!(feed.trails.is_empty());
+        assert_eq!(feed.history.len(), 2);
+    }
+
+    #[test]
     fn frame_is_atomic_and_expires() {
         let mut feed = Feed::default();
         let now = Instant::now();
@@ -153,6 +186,7 @@ mod tests {
             feed.accept(&sample(t, 1, 3), now);
         }
         assert_eq!(feed.history.len(), 200);
+        assert_eq!(feed.trails["East"].len(), 100);
         for bad in [sample(251, 1, 20), sample(2, 1, 4), vec![123]] {
             feed.accept(&bad, now);
         }

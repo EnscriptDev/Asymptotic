@@ -136,6 +136,9 @@ impl Scope {
                     }
                     ui.separator();
                     caption(ui, &format!("PLAYERS   {}", f.players.len()));
+                    if !f.radar && f.players.is_empty() {
+                        ui.label("Alt R   Enable radar");
+                    }
                     ui.add(
                         TextEdit::singleline(&mut self.query)
                             .hint_text("Find player")
@@ -163,7 +166,12 @@ impl Scope {
                         }
                         if active {
                             ui.monospace(format!("{:.1}  {:.1}  {:.1}", p.x, p.y, p.z));
-                            ui.label(format!("ΔY {:+.1}    {} ms", p.y - f.me.y, p.ping));
+                            let ping = if p.ping < 0 {
+                                String::new()
+                            } else {
+                                format!("    {} ms", p.ping)
+                            };
+                            ui.label(format!("ΔY {:+.1}{ping}", p.y - f.me.y));
                             if ui.button("Copy coordinates").clicked() {
                                 ui.ctx()
                                     .copy_text(format!("{:.1} {:.1} {:.1}", p.x, p.y, p.z));
@@ -180,9 +188,11 @@ impl Scope {
                 let p = ui.painter();
                 dots(p, r);
                 let size = r.width().min(r.height()) * 0.41;
-                self.radius = (self.radius
-                    * ui.input(|i| (-i.smooth_scroll_delta.y * 0.004).exp()))
-                .clamp(16., 1024.);
+                if ui.rect_contains_pointer(r) {
+                    self.radius = (self.radius
+                        * ui.input(|i| (-i.smooth_scroll_delta.y * 0.004).exp()))
+                    .clamp(16., 1024.);
+                }
                 for i in 1..=4 {
                     p.circle_stroke(c, size * i as f32 / 4., Stroke::new(1.0_f32, LINE));
                 }
@@ -230,6 +240,29 @@ impl Scope {
                         self.tracked = player.name.clone();
                     }
                     if active {
+                        let mut last: Option<(u64, Pos2)> = None;
+                        if let Some(trail) = self.feed.trails.get(&player.name) {
+                            for &(t, x, z) in trail {
+                                let offset = vec2((x - f.me.x) as f32, (z - f.me.z) as f32);
+                                if offset.length() > self.radius {
+                                    last = None;
+                                    continue;
+                                }
+                                let next = c + offset * (size / self.radius);
+                                if let Some((prev, a)) = last
+                                    && prev + 1 == t
+                                {
+                                    p.line_segment(
+                                        [a, next],
+                                        Stroke::new(
+                                            2.0_f32,
+                                            GOLD.gamma_multiply(1. - (f.tick - t) as f32 / 105.),
+                                        ),
+                                    );
+                                }
+                                last = Some((t, next));
+                            }
+                        }
                         p.line_segment([c, point], Stroke::new(1.0_f32, GOLD));
                     }
                     p.rect_filled(
