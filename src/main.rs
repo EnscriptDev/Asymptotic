@@ -140,6 +140,11 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
+            .with_icon(IconData {
+                rgba: asymptotic::icon::pixels(128),
+                width: 128,
+                height: 128,
+            })
             .with_inner_size([1120., 740.])
             .with_min_inner_size([800., 540.]),
         ..Default::default()
