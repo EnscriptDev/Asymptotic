@@ -9,6 +9,7 @@
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script defer src="terrain.js"></script>
+  <script defer src="guide.js"></script>
 </head>
 <body>
   <header>
@@ -24,7 +25,7 @@
       <div>
         <p class="edition">Minecraft Java Edition</p>
         <h1>Asymptotic</h1>
-        <p class="lede">A standalone launcher for technical Minecraft. Keep separate builds for each server, map saves offline and trace redstone in game.</p>
+        <p class="lede">A standalone launcher for technical Minecraft. Scan loaded chunks, track players and trace redstone. Map a whole save with the game closed.</p>
         <a class="download" href="downloads.html">Download <span aria-hidden="true">→</span></a>
       </div>
       <figure>
@@ -32,16 +33,23 @@
       </figure>
     </section>
     <section id="guide" class="guide">
-      <figure><img loading="lazy" src="launcher.png" alt="Asymptotic running with the default Java 1.21.1 instance"></figure>
+      <figure>
+        <a class="preview" href="map.png"><img width="1960" height="1360" loading="lazy" src="map.png" alt="Storage search in a Java Edition demo world"></a>
+        <figcaption aria-label="Screenshots">
+          <a href="launcher.png" data-alt="Launcher with the default 1.21.1 instance">Play</a>
+          <a href="map.png" data-alt="Storage search in a Java Edition demo world" aria-current="true">Map</a>
+          <a href="live.png" data-alt="Radar showing a pinned chest five blocks below the player">Live</a>
+        </figcaption>
+      </figure>
       <div>
-        <p class="edition">Quick start</p>
-        <h2>From launch to live</h2>
+        <p class="edition">Field guide</p>
+        <h2>Find a hidden chest</h2>
         <h3>Play</h3>
-        <p>Create an instance for your server’s version. Sign in with Microsoft or start the demo. The first launch installs Java, Minecraft and Fabric.</p>
-        <h3>Map</h3>
-        <p>Open a local save. Click a block, search for its ID or cut through the terrain at a specific height.</p>
+        <p>Choose a version and sign in or play the demo. In a world, press <kbd>F8</kbd> and choose Storage.</p>
         <h3>Live</h3>
-        <p>Press <kbd>F8</kbd> in game. Pin a block to graph its signal or turn on radar to track nearby players.</p>
+        <p>Press <kbd>Alt B</kbd> to pin the nearest hit. Follow its bearing and check how far above or below you it sits.</p>
+        <h3>Map</h3>
+        <p>Open a local save and choose Storage. Click a gold marker to see the block at its exact depth.</p>
         <a href="https://github.com/EnscriptDev/Asymptotic/blob/main/docs/controls.md">All controls ↗</a>
       </div>
     </section>

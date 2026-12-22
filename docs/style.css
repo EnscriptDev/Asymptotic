@@ -120,3 +120,17 @@ th:last-child, td:last-child { text-align: right }
   .links a:not(.checksum) { font-size: 19px; gap: 12px }
   .links span, .checksum, thead { font-size: 14px }
 }
+.guide .preview { display: block; margin: 0; cursor: zoom-in }
+.guide img { height: auto }
+.guide figcaption { display: flex; justify-content: center; gap: 24px }
+.guide figcaption a {
+  margin-top: 14px;
+  padding: 5px 3px;
+  color: #bbc5ca;
+  border-bottom: 2px solid transparent;
+}
+.guide figcaption a[aria-current], .guide figcaption a:hover {
+  color: var(--mint);
+  border-color: currentColor;
+  text-decoration: none;
+}
