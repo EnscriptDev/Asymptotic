@@ -5,3 +5,4 @@
 /bridge/.gradle/
 /bridge/run/
 /dist/
+__pycache__/
