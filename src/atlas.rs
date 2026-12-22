@@ -232,25 +232,20 @@ impl Atlas {
             let field = ui.add(
                 TextEdit::singleline(&mut self.coords)
                     .desired_width(145.)
-                    .hint_text("X, Z"),
+                    .hint_text("X Z  or  X Y Z"),
             );
             if ui.button("Go").clicked()
                 || field.lost_focus() && ui.input(|i| i.key_pressed(KeyCode::Enter))
             {
-                let nums: Vec<_> = self
-                    .coords
-                    .split([',', ' '])
-                    .filter(|s| !s.is_empty())
-                    .map(str::parse::<i32>)
-                    .collect();
-                if let [Ok(x), Ok(z)] = nums.as_slice()
-                    && x.unsigned_abs() <= 30_000_000
-                    && z.unsigned_abs() <= 30_000_000
-                {
-                    self.jump((*x, *z));
+                if let Some((x, y, z)) = coordinates(&self.coords) {
+                    if let Some(y) = y {
+                        self.layer = Some(y);
+                        self.height = y;
+                    }
+                    self.jump((x, z));
                     self.message.clear();
                 } else {
-                    self.message = "Enter X and Z within 30M".into();
+                    self.message = "Enter X Z or X Y Z in bounds".into();
                 }
             }
         });
@@ -571,3 +566,28 @@ impl Atlas {
     }
 }
 use eframe::egui::Key as KeyCode;
+
+fn coordinates(s: &str) -> Option<(i32, Option<i32>, i32)> {
+    let mut values = s
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse::<f64>().ok().map(f64::floor));
+    let (x, b) = (values.next()??, values.next()??);
+    let (y, z) = match values.next() {
+        Some(Some(z)) if (-2048.0..=2047.0).contains(&b) && values.next().is_none() => {
+            (Some(b as i32), z)
+        }
+        None => (None, b),
+        _ => return None,
+    };
+    (x.abs() <= 30_000_000. && z.abs() <= 30_000_000.).then_some((x as i32, y, z as i32))
+}
+
+#[test]
+fn jump_accepts_copied_positions_and_floors_negative_coordinates() {
+    assert_eq!(coordinates("-8.1 70.9 1.2"), Some((-9, Some(70), 1)));
+    assert_eq!(coordinates("-5, 7"), Some((-5, None, 7)));
+    for text in ["5 6 7 8", "0 NaN", "1 2048 1", "-30000001 0", "hello 8"] {
+        assert_eq!(coordinates(text), None);
+    }
+}
