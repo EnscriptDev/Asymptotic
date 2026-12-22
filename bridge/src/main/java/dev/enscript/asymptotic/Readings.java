@@ -59,9 +59,17 @@ final class Readings {
     final List<Point> players;
     final boolean radar, pinned;
     final Probe probe;
+    final boolean compass, scanReady;
+    final String scan;
+    final List<Sweep.Hit> hits;
 
     Readings(String session, long tick, String dimension, String game, Point me, float yaw,
-             List<Point> players, boolean radar, boolean pinned, Probe probe) {
+             List<Point> players, boolean radar, boolean pinned, Probe probe,
+             boolean compass, Sweep sweep) {
+        this.compass = compass;
+        this.scan = sweep.label;
+        this.scanReady = sweep.ready;
+        this.hits = new java.util.ArrayList<>(sweep.hits);
         this.session = session;
         this.tick = tick;
         this.dimension = dimension;

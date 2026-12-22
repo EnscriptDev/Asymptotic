@@ -64,6 +64,12 @@ public final class Instruments {
                 world.getBestNeighborSignal(pos), state);
     }
 
+    static String blockId(BlockPos pos) {
+        if (world == null || pos == null || !world.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) return null;
+        BlockState state = world.getBlockState(pos);
+        return state.isAir() ? null : Blocks.id(state);
+    }
+
     private static BlockPos target(Minecraft game) {
         if (!(game.hitResult instanceof BlockHitResult) || game.hitResult.getType() != HitResult.Type.BLOCK)
             return null;
@@ -81,13 +87,26 @@ public final class Instruments {
             return true;
         }
         if (ClientApi.screen(game) != null || modifiers != ALT) return false;
-        if ("IRTP".indexOf(key) < 0) return false;
+        if ("IRTPCSB".indexOf(key) < 0) return false;
         if (action == PRESS) action(game, key);
         return true;
     }
 
     static void action(Minecraft game, int key) {
         switch (key) {
+            case 'B':
+                if (!FieldTools.scan.hits.isEmpty()) {
+                    Sweep.Hit hit = FieldTools.scan.hits.get(0);
+                    pin = new BlockPos(hit.x, hit.y, hit.z);
+                    inspect = true;
+                }
+                break;
+            case 'C':
+                FieldTools.compass = !FieldTools.compass;
+                break;
+            case 'S':
+                FieldTools.scan.next();
+                break;
             case 'I':
                 inspect = !inspect;
                 if (!inspect) pin = null;
@@ -126,24 +145,27 @@ public final class Instruments {
     public static void tick(Minecraft game) {
         if (world != game.level) {
             world = game.level;
+            FieldTools.reset();
             focus = null;
-            if (world == null) inspect = radar = false;
+            if (world == null) inspect = radar = FieldTools.compass = false;
             frame = null;
             pin = null;
             session = UUID.randomUUID().toString();
             tick = 0;
         }
-        if (world == null || game.player == null || game.getConnection() == null || (!inspect && !radar)) {
+        if (world == null || game.player == null || game.getConnection() == null || (!inspect && !radar && !FieldTools.compass && FieldTools.scan.label == null)) {
             frame = null;
             return;
         }
         if (game.isPaused()) return;
         Player me = game.player;
+        FieldTools.update(world, me);
         List<Point> players = radar ? players(game) : Collections.emptyList();
         if (focus != null && players.stream().noneMatch(p -> p.name.equals(focus))) focus = null;
         frame = new Readings(session, ++tick, Blocks.dimension(world), GAME, point(me, game),
                 ClientApi.yaw(me), players, radar, pin != null,
-                inspect ? probe(pin != null ? pin : target(game)) : null);
+                inspect ? probe(pin != null ? pin : target(game)) : null,
+                FieldTools.compass, FieldTools.scan);
         try {
             if (channel == null) {
                 channel = DatagramChannel.open();
@@ -160,26 +182,54 @@ public final class Instruments {
     public static void draw(Canvas g) {
         Minecraft game = Minecraft.getInstance();
         if (frame == null || ClientApi.hidden(game) || ClientApi.screen(game) != null || world != game.level) return;
+        int w = Math.min(210, game.getWindow().getGuiScaledWidth() - (radar ? 110 : 18));
+        int top = 7;
         if (inspect) {
-            int width = Math.min(210, game.getWindow().getGuiScaledWidth() - (radar ? 110 : 18));
-            Font font = game.font;
             Probe b = frame.probe;
-            g.fill(7, 7, 7 + width, b == null ? 25 : 60, PANEL);
-            g.fill(7, 7, 9, b == null ? 25 : 60, MINT);
             String title = b == null ? (pin == null ? "Inspector" : "Pin out of range")
-                    : (frame.pinned ? "PIN  " : "") + b.id.replace("minecraft:", "");
-            g.text(font, font.plainSubstrByWidth(title, width - 12), 14, 12, MINT);
-            if (b != null) {
-                g.text(font, b.x + "  " + b.y + "  " + b.z, 14, 24, WHITE);
+                    : (frame.pinned ? "PIN  " : "") + FieldTools.shortName(b.id);
+            if (b == null) top = panel(g, game.font, top, w, MINT, title);
+            else {
                 String text = b.state.toString();
-                g.text(font, font.plainSubstrByWidth(text.substring(1, text.length() - 1),
-                        width - 12), 14, 35, WHITE);
-                g.text(font, "Light " + b.light + " / " + b.sky + "   In " + b.input
-                        + "   Signal " + b.signal, 14, 46, WHITE);
+                top = panel(g, game.font, top, w, MINT, title, b.x + "  " + b.y + "  " + b.z,
+                        text.substring(1, text.length() - 1),
+                        "Light " + b.light + " / " + b.sky + "   In " + b.input + "   Signal " + b.signal);
             }
         }
+        if (frame.scan != null) {
+            String name = FieldTools.shortName(frame.scan);
+            int gold = 0xffffc16e;
+            if (frame.hits.isEmpty()) {
+                top = panel(g, game.font, top, w, gold, name + (frame.scanReady ? "   No hits" : "   Scanning"));
+            } else {
+                Sweep.Hit h = frame.hits.get(0);
+                int d = (int)Math.round(h.distance(frame.me.x, frame.me.y, frame.me.z));
+                String turn = FieldTools.bearing(h.x + 0.5 - frame.me.x, h.z + 0.5 - frame.me.z, frame.yaw);
+                top = panel(g, game.font, top, w, gold,
+                        FieldTools.shortName(h.id) + "  [" + frame.hits.size() + "]",
+                        turn + "  " + d + "m    " + h.x + "  " + h.y + "  " + h.z);
+            }
+        }
+        if (frame.compass) {
+            top = panel(g, game.font, top, w, 0xff96cbff, FieldTools.position(frame),
+                    FieldTools.chunk(frame), FieldTools.portal(frame));
+        }
         if (radar) drawRadar(g, game);
-        if (linkError) g.text(game.font, "Local link unavailable", 9, 65, 0xffff9966);
+        if (linkError) g.text(game.font, "Local link unavailable", 9, top, 0xffff9966);
+    }
+
+    private static int panel(Canvas g, Font font, int y, int w, int color, String... lines) {
+        int bottom = y + 6;
+        for (String line : lines) if (!line.isEmpty()) bottom += 11;
+        g.fill(7, y, 7 + w, bottom, PANEL);
+        g.fill(7, y, 9, bottom, color);
+        int row = y + 4;
+        for (String line : lines) {
+            if (line.isEmpty()) continue;
+            g.text(font, font.plainSubstrByWidth(line, w - 12), 14, row, row == y + 4 ? color : WHITE);
+            row += 11;
+        }
+        return bottom + 3;
     }
 
     private static void drawRadar(Canvas g, Minecraft game) {
@@ -209,8 +259,13 @@ public final class Instruments {
             int d = (int)Math.round(Math.sqrt(Math.pow(p.x-frame.me.x, 2)
                     + Math.pow(p.y-frame.me.y, 2) + Math.pow(p.z-frame.me.z, 2)));
             int dy = (int)Math.round(p.y - frame.me.y);
-            String label = p.name + "  " + d + "m  Y" + (dy >= 0 ? "+" : "") + dy;
-            g.text(game.font, label, game.getWindow().getGuiScaledWidth() - 8 - game.font.width(label), 93, tracked == null ? WHITE : MINT);
+            String label = FieldTools.bearing(p.x - frame.me.x, p.z - frame.me.z, frame.yaw)
+                    + "  " + d + "m  Y" + (dy >= 0 ? "+" : "") + dy;
+            int right = game.getWindow().getGuiScaledWidth() - 8;
+            String name = game.font.plainSubstrByWidth(p.name, 96);
+            label = game.font.plainSubstrByWidth(label, 96);
+            g.text(game.font, name, right - game.font.width(name), 92, tracked == null ? WHITE : MINT);
+            g.text(game.font, label, right - game.font.width(label), 103, WHITE);
         } else g.text(game.font, range + "m", cx - 36, 75, WHITE);
     }
 }
