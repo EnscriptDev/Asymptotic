@@ -2,7 +2,7 @@
 
 [Download](https://enscriptdev.github.io/Asymptotic/downloads.html) · [Launcher](docs/launcher.md) · [Controls](docs/controls.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
 
-A standalone Rust launcher and workbench for technical Minecraft Java Edition. Keep a separate build for each server, inspect a world with the game closed, or trace a circuit while it runs.
+A standalone Rust launcher and workbench for technical Minecraft Java Edition. Scan for hidden builds, trace a running circuit and map entire saves offline.
 
 ![Asymptotic launcher with the default 1.21.1 instance](docs/launcher.png)
 
@@ -22,11 +22,17 @@ A standalone Rust launcher and workbench for technical Minecraft Java Edition. K
 
 Already use a launcher? [Download the matching jar or Prism ZIP](https://enscriptdev.github.io/Asymptotic/downloads.html#fabric). Place the jar in the instance’s `mods` directory with Fabric Loader 0.20.1, or import the ZIP in Prism. The HUD works independently. Fabric API and server plugins are optional.
 
+## Field tools
+
+Press **F8 → Storage** to find nearby containers. Press **Alt B** to pin the nearest one through terrain. Open **Live** to see its bearing, height difference and coordinates. Paste X Y Z into **Map** on the same local save to cut straight to its layer.
+
+The scanner also finds valuables, redstone, portals, spawners and any block you point at. **Alt C** shows your position inside the chunk and calculates portal coordinates. See the [field guide](docs/controls.md) for groups and shortcuts.
+
 ## Workbench
 
 - **Play** manages instances, accounts, mods, memory and quick join. See [files and troubleshooting](docs/launcher.md).
 - **Map** opens local Java saves without a login. Select a world or drop a save folder onto the window. Inspect the surface or a Y level, find a block ID and export a PNG. Use a closed world or snapshot for consistent results.
-- **Live** graphs the last 200 client ticks of a pinned block and tracks nearby players. Radar sees player entities the server sends to your client. Check server rules before using it.
+- **Live** graphs 200 client ticks, measures pulse width and period, and tracks nearby players and their speed. Radar sees player entities the server sends to your client. Check server rules before using it.
 
 ## Scripting
 
@@ -36,6 +42,8 @@ The launcher includes `survey` in its executable directory. On macOS look inside
 ./survey World check
 ./survey World get 5 66 6
 ./survey World find minecraft:repeater > repeaters.jsonl
+./survey World find 'repeater[delay=4]' > slow.jsonl
+./survey World find '#storage' > containers.jsonl
 ```
 
 Each result is a JSON line with `x`, `y`, `z`, `id` and `state`. Diagnostics go to standard error. A failed scan returns a nonzero status even if it emitted partial results.

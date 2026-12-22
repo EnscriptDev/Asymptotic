@@ -16,6 +16,8 @@ node --check docs/terrain.js
 
 For map changes, add a generated fixture in `tests/anvil.rs`. Include negative coordinates or a section boundary. Keep personal saves, game files and captured player data out of Git.
 
+For scanner changes, run the Gradle build above. It includes `checkSweep` for the work limit, radius, filter changes, unloaded blocks and bearings. In a disposable world place a chest at a known position, scan Storage, pin it with Alt B, then compare Live with `survey SAVE get X Y Z`. Remove the chest and confirm the scan clears.
+
 For launcher changes, point `ASYMPTOTIC_HOME` at an empty temporary directory. Build the complete bundle, create two instances and verify that a mod change in one leaves the other untouched. Keep account files, sign-in codes and raw launch arguments out of reports.
 
 For live changes, select the target with `-Pmc` and build with JDK 25. On Windows use `bridge\gradlew.bat`. Test the jar in `bridge/build/<version>/libs/` in a fresh Fabric instance. Create a disposable world, inspect and pin a block, then compare its state with `survey get` after closing the world. Check that pausing clears stale readings. Test player changes with a second client on a server you control.
