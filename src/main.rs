@@ -104,9 +104,12 @@ impl eframe::App for App {
                     icon(ui);
                     ui.label(RichText::new("Asymptotic").color(INK).size(19.).strong());
                     ui.add_space(25.);
-                    for (tab, name) in [(Tab::Play, "Play"), (Tab::Map, "Map"), (Tab::Live, "Live")]
-                    {
-                        if ui.selectable_label(self.tab == tab, name).clicked() {
+                    for (tab, name, glyph) in [
+                        (Tab::Play, "Play", Glyph::Grass),
+                        (Tab::Map, "Map", Glyph::Chart),
+                        (Tab::Live, "Live", Glyph::Probe),
+                    ] {
+                        if nav(ui, name, glyph, self.tab == tab).clicked() {
                             self.tab = tab;
                             if tab == Tab::Map && self.atlas.is_none() {
                                 self.scanning = Some(jobs::spawn(ctx, saves::discover));

@@ -4,6 +4,7 @@ use crate::{
 };
 use asymptotic::{
     map::{self, Tile, tile_key},
+    query::{Query, groups},
     world::{Pair, TILE, World},
 };
 use eframe::egui::*;
@@ -231,25 +232,20 @@ impl Atlas {
             let field = ui.add(
                 TextEdit::singleline(&mut self.coords)
                     .desired_width(145.)
-                    .hint_text("X, Z"),
+                    .hint_text("X Z  or  X Y Z"),
             );
             if ui.button("Go").clicked()
                 || field.lost_focus() && ui.input(|i| i.key_pressed(KeyCode::Enter))
             {
-                let nums: Vec<_> = self
-                    .coords
-                    .split([',', ' '])
-                    .filter(|s| !s.is_empty())
-                    .map(str::parse::<i32>)
-                    .collect();
-                if let [Ok(x), Ok(z)] = nums.as_slice()
-                    && x.unsigned_abs() <= 30_000_000
-                    && z.unsigned_abs() <= 30_000_000
-                {
-                    self.jump((*x, *z));
+                if let Some((x, y, z)) = coordinates(&self.coords) {
+                    if let Some(y) = y {
+                        self.layer = Some(y);
+                        self.height = y;
+                    }
+                    self.jump((x, z));
                     self.message.clear();
                 } else {
-                    self.message = "Enter X and Z within 30M".into();
+                    self.message = "Enter X Z or X Y Z in bounds".into();
                 }
             }
         });
@@ -315,37 +311,62 @@ impl Atlas {
         }
         ui.separator();
         caption(ui, "FIND BLOCKS");
-        let busy = self.task.is_some();
-        let edit = ui.add_enabled(
-            !busy,
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(4., 4.);
+            for group in groups() {
+                let selector = format!("#{group}");
+                if ui.selectable_label(self.query == selector, group).clicked() {
+                    self.query = selector;
+                    self.task = None;
+                    start_search = true;
+                }
+            }
+        });
+        let edit = ui.add(
             TextEdit::singleline(&mut self.query)
                 .desired_width(225.)
-                .hint_text("Block ID"),
+                .hint_text("Block ID or state"),
         );
         if edit.changed() {
             self.report = None;
+            self.task = None;
+            self.message.clear();
         }
-        if busy {
-            if ui.button("Stop").clicked() {
-                self.task = None;
+        let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(KeyCode::Enter));
+        ui.horizontal(|ui| {
+            if self.task.is_some() {
+                if ui.button("Stop").clicked() {
+                    self.task = None;
+                    self.report = None;
+                }
+            } else if ui
+                .add_enabled(!self.query.trim().is_empty(), Button::new("Search world"))
+                .clicked()
+            {
+                start_search = true;
+            }
+            if self.report.is_some() && ui.button("Clear").clicked() {
                 self.report = None;
+                self.task = None;
+                self.query.clear();
+                start_search = false;
             }
-        } else if !self.query.trim().is_empty()
-            && (start_search
-                || ui.button("Search world").clicked()
-                || edit.lost_focus() && ui.input(|i| i.key_pressed(KeyCode::Enter)))
-        {
-            let mut name = self.query.trim().to_lowercase();
-            if !name.contains(':') {
-                name = format!("minecraft:{name}");
-            }
+        });
+        if (start_search || enter) && !self.query.trim().is_empty() {
             self.report = None;
-            self.task = Some(jobs::search(
-                ui.ctx(),
-                self.world.clone(),
-                (self.center[0] as i32, self.center[1] as i32),
-                name,
-            ));
+            self.task = None;
+            self.message.clear();
+            match Query::parse(&self.query) {
+                Ok(query) => {
+                    self.task = Some(jobs::search(
+                        ui.ctx(),
+                        self.world.clone(),
+                        (self.center[0].floor() as i32, self.center[1].floor() as i32),
+                        query,
+                    ))
+                }
+                Err(e) => self.message = e.to_string(),
+            }
         }
         let mut jump = None;
         if let Some(p) = &self.report {
@@ -356,12 +377,19 @@ impl Atlas {
             if p.failed != 0 {
                 ui.colored_label(GOLD, format!("{} unreadable chunks", p.failed));
             }
-            for &[x, y, z] in &p.nearest {
+            for hit in &p.nearest {
+                let [x, y, z] = hit.pos;
+                let active = self.selection == Some((x, z)) && self.layer == Some(y);
+                let text = if self.query.starts_with('#') {
+                    format!("{}\n{x}  {y}  {z}", hit.id)
+                } else {
+                    format!("{x}  {y}  {z}")
+                };
                 if ui
-                    .selectable_label(false, RichText::new(format!("{x}  {y}  {z}")).monospace())
+                    .selectable_label(active, RichText::new(text).monospace())
                     .clicked()
                 {
-                    jump = Some([x, y, z]);
+                    jump = Some(hit.pos);
                 }
             }
         }
@@ -452,6 +480,44 @@ impl Atlas {
                 p.hline(r.x_range(), self.screen(0, z * 16).y, line);
             }
         }
+        // At a shared X/Z column prefer the first (lowest) result on the surface.
+        // Slice views only draw matches on the current Y.
+        let mut nearest = None;
+        let mut seen = HashSet::new();
+        if let Some(report) = &self.report {
+            for hit in &report.nearest {
+                let [x, y, z] = hit.pos;
+                if self.layer.is_some_and(|height| height != y) || !seen.insert((x, z)) {
+                    continue;
+                }
+                let point = self.screen(x, z) + Vec2::splat(self.zoom * 0.5);
+                if !r.contains(point) {
+                    continue;
+                }
+                let size = self.zoom.clamp(7., 14.);
+                let marker = Rect::from_center_size(point, Vec2::splat(size));
+                p.rect_filled(marker.expand(2.), 0, BG);
+                p.rect_filled(marker, 0, GOLD);
+                p.rect_filled(marker.shrink(size * 0.3), 0, INK);
+                if let Some(cursor) = response.hover_pos() {
+                    let d = point.distance(cursor);
+                    if d <= size.max(9.) && nearest.as_ref().is_none_or(|(prev, _)| d < *prev) {
+                        nearest = Some((d, hit));
+                    }
+                }
+            }
+        }
+        if let Some((_, hit)) = nearest {
+            let [x, y, z] = hit.pos;
+            response
+                .clone()
+                .on_hover_text_at_pointer(format!("{}   {x} {y} {z}", hit.id));
+            if response.clicked() {
+                self.height = y;
+                self.layer = Some(y);
+                self.jump((x, z));
+            }
+        }
         if let Some((x, z)) = self.selection {
             let mark = Rect::from_min_size(self.screen(x, z), Vec2::splat(self.zoom));
             p.rect_stroke(
@@ -500,3 +566,28 @@ impl Atlas {
     }
 }
 use eframe::egui::Key as KeyCode;
+
+fn coordinates(s: &str) -> Option<(i32, Option<i32>, i32)> {
+    let mut values = s
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse::<f64>().ok().map(f64::floor));
+    let (x, b) = (values.next()??, values.next()??);
+    let (y, z) = match values.next() {
+        Some(Some(z)) if (-2048.0..=2047.0).contains(&b) && values.next().is_none() => {
+            (Some(b as i32), z)
+        }
+        None => (None, b),
+        _ => return None,
+    };
+    (x.abs() <= 30_000_000. && z.abs() <= 30_000_000.).then_some((x as i32, y, z as i32))
+}
+
+#[test]
+fn jump_accepts_copied_positions_and_floors_negative_coordinates() {
+    assert_eq!(coordinates("-8.1 70.9 1.2"), Some((-9, Some(70), 1)));
+    assert_eq!(coordinates("-5, 7"), Some((-5, None, 7)));
+    for text in ["5 6 7 8", "0 NaN", "1 2048 1", "-30000001 0", "hello 8"] {
+        assert_eq!(coordinates(text), None);
+    }
+}

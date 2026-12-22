@@ -179,3 +179,85 @@ pub fn island(ui: &Ui, c: Pos2) {
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(48));
 }
+pub const BLUE: Color32 = Color32::from_rgb(111, 198, 248);
+
+// Original eight-pixel sprites, snapped to the panel grid.
+pub enum Glyph {
+    Grass,
+    Chart,
+    Probe,
+}
+pub fn sprite(p: &Painter, center: Pos2, glyph: Glyph, unit: f32) {
+    let rows = match glyph {
+        Glyph::Grass => [
+            "ggglgglg", "flggfgfg", "bffbffbf", "sbfbsbbb", "bbsbbdsb", "sdbbbsbb", "bsbsbbds",
+            "dsddsdss",
+        ],
+        Glyph::Chart => [
+            "wwp..wwp", "wpwwppwp", "wpggwpbp", "wggfwbwp", "wfgubwwp", "wpbuwppp", "wwpwwwpp",
+            "ppp..ppp",
+        ],
+        Glyph::Probe => [
+            "...yy...", "..ywwy..", "..rwyr..", ".rruurr.", "...ss...", "...bb...", "...sb...",
+            "...ds...",
+        ],
+    };
+    let start = center - Vec2::splat(4. * unit);
+    for (y, row) in rows.iter().enumerate() {
+        for (x, c) in row.bytes().enumerate() {
+            let rgb = match c {
+                b'g' => [109, 189, 102],
+                b'l' => [168, 218, 120],
+                b'f' => [73, 139, 76],
+                b'b' => [176, 123, 82],
+                b's' => [129, 83, 55],
+                b'd' => [90, 64, 54],
+                b'w' => [253, 236, 185],
+                b'p' => [218, 187, 128],
+                b'u' => [88, 161, 206],
+                b'r' => [223, 70, 45],
+                b'y' => [255, 167, 75],
+                _ => continue,
+            };
+            let origin = start + vec2(x as f32, y as f32) * unit;
+            p.rect_filled(
+                Rect::from_min_size(origin, Vec2::splat(unit)),
+                0,
+                Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+            );
+        }
+    }
+}
+
+pub fn nav(ui: &mut Ui, label: &str, glyph: Glyph, active: bool) -> Response {
+    let (r, response) = ui.allocate_exact_size(vec2(75., 32.), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, active, label));
+    let p = ui.painter_at(r);
+    if response.hovered() || active || response.has_focus() {
+        p.rect_filled(
+            r,
+            2,
+            if active {
+                ui.visuals().selection.bg_fill
+            } else {
+                LINE
+            },
+        );
+    }
+    if active || response.has_focus() {
+        p.rect_filled(
+            Rect::from_min_size(r.left_bottom() - vec2(0., 2.), vec2(r.width(), 2.)),
+            0,
+            MINT,
+        );
+    }
+    sprite(&p, r.left_center() + vec2(17., 0.), glyph, 2.);
+    p.text(
+        r.left_center() + vec2(33., 0.),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(15.),
+        INK,
+    );
+    response
+}

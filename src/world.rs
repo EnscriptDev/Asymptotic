@@ -373,14 +373,24 @@ impl Chunk {
         None
     }
 
-    pub fn find(&self, name: &str, mut hit: impl FnMut(i32, i32, i32, &Block)) {
+    pub fn find(&self, name: &str, hit: impl FnMut(i32, i32, i32, &Block)) {
+        self.search(|b| b.name == name, hit)
+    }
+
+    pub fn search(
+        &self,
+        matches: impl Fn(&Block) -> bool,
+        mut hit: impl FnMut(i32, i32, i32, &Block),
+    ) {
         for s in &self.0 {
-            if !s.palette.iter().any(|b| b.name == name) {
+            let selected: Vec<bool> = s.palette.iter().map(&matches).collect();
+            if !selected.contains(&true) {
                 continue;
             }
             for i in 0..4096 {
-                let block = s.at(i);
-                if block.name == name {
+                let index = s.indices.get(i).copied().unwrap_or(0) as usize;
+                if selected[index] {
+                    let block = &s.palette[index];
                     hit(
                         (i % 16) as i32,
                         s.base + (i / 256) as i32,

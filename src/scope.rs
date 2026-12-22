@@ -9,6 +9,8 @@ pub struct Scope {
     query: String,
     tracked: String,
     radius: f32,
+    selected: Option<[i32; 3]>,
+    scanning: bool,
 }
 
 impl Scope {
@@ -22,6 +24,8 @@ impl Scope {
             query: String::new(),
             tracked: String::new(),
             radius: 128.,
+            selected: None,
+            scanning: false,
         }
     }
     pub fn poll(&mut self, ctx: &Context, visible: bool) {
@@ -35,6 +39,9 @@ impl Scope {
     }
     pub fn show(&mut self, ctx: &Context) {
         let Some(f) = &self.feed.frame else {
+            self.selected = None;
+            self.tracked.clear();
+            self.scanning = false;
             CentralPanel::default()
                 .frame(Frame::new().fill(BG))
                 .show(ctx, |ui| {
@@ -73,6 +80,17 @@ impl Scope {
         if !f.players.iter().any(|p| p.name == self.tracked) {
             self.tracked.clear();
         }
+        if !f
+            .hits
+            .iter()
+            .any(|h| self.selected == Some([h.x, h.y, h.z]))
+        {
+            self.selected = None;
+        }
+        if self.scanning != f.scan.is_some() {
+            self.scanning = f.scan.is_some();
+            self.radius = if self.scanning { 24. } else { 128. };
+        }
         SidePanel::right("telemetry")
             .resizable(false)
             .exact_width(300.)
@@ -88,60 +106,127 @@ impl Scope {
                             .unwrap_or(&f.dimension),
                     );
                     ui.monospace(format!("{:.1}   {:.1}   {:.1}", f.me.x, f.me.y, f.me.z));
-                    ui.separator();
-                    caption(ui, if f.pinned { "PINNED" } else { "INSPECTOR" });
-                    if let Some(b) = &f.probe {
-                        ui.colored_label(MINT, b.id.strip_prefix("minecraft:").unwrap_or(&b.id));
-                        ui.monospace(format!("{}  {}  {}", b.x, b.y, b.z));
-                        for (k, v) in &b.state {
-                            ui.label(format!("{k}   {v}"));
-                        }
-                        ui.label(format!(
-                            "Block light {}    Sky {}    Input {}",
-                            b.light, b.sky, b.input
-                        ));
+                    if let Some(group) = &f.scan {
+                        ui.separator();
                         ui.horizontal(|ui| {
-                            ui.monospace(format!("Signal {:2}", b.signal));
-                            if ui.button("Copy CSV").clicked() {
-                                let mut csv = String::from("tick,signal\n");
-                                for (t, s) in &self.feed.history {
-                                    csv += &format!("{t},{s}\n");
-                                }
-                                ui.ctx().copy_text(csv);
-                            }
+                            caption(ui, "SCAN");
+                            ui.label(group.trim_start_matches("minecraft:"));
+                            caption(ui, &format!("{}/32", f.hits.len()));
                         });
-                        let (r, _) =
-                            ui.allocate_exact_size(vec2(ui.available_width(), 75.), Sense::hover());
-                        let p = ui.painter();
-                        p.rect_filled(r, 0, BG);
-                        let mut prev: Option<(u64, Pos2)> = None;
-                        for &(tick, s) in &self.feed.history {
-                            let point = pos2(
-                                r.right() - (f.tick - tick) as f32 * r.width() / 199.,
-                                r.bottom() - 4. - (r.height() - 8.) * s as f32 / 15.,
-                            );
-                            if let Some((t, a)) = prev
-                                && t + 1 == tick
-                            {
-                                let step = pos2(point.x, a.y);
-                                p.line_segment([a, step], Stroke::new(1.5_f32, MINT));
-                                p.line_segment([step, point], Stroke::new(1.5_f32, MINT));
-                            }
-                            p.circle_filled(point, 1., MINT);
-                            prev = Some((tick, point));
-                        }
-                    } else {
-                        ui.label(if f.pinned {
-                            "Pin outside loaded chunks"
+                        if f.hits.is_empty() {
+                            ui.label(if f.scan_ready {
+                                "No matches"
+                            } else {
+                                "Scanning…"
+                            });
                         } else {
-                            "Alt I   Inspect a block"
-                        });
+                            ScrollArea::vertical()
+                                .id_salt("hits")
+                                .max_height(132.)
+                                .show(ui, |ui| {
+                                    for h in &f.hits {
+                                        let xyz = [h.x, h.y, h.z];
+                                        let label = format!(
+                                            "{}   {:.1} m",
+                                            h.id.trim_start_matches("minecraft:"),
+                                            h.distance(&f.me)
+                                        );
+                                        if ui
+                                            .selectable_label(self.selected == Some(xyz), label)
+                                            .clicked()
+                                        {
+                                            self.selected = if self.selected == Some(xyz) {
+                                                None
+                                            } else {
+                                                Some(xyz)
+                                            };
+                                        }
+                                    }
+                                });
+                            if let Some([x, y, z]) = self
+                                .selected
+                                .or_else(|| f.hits.first().map(|h| [h.x, h.y, h.z]))
+                            {
+                                ui.horizontal(|ui| {
+                                    let coords = format!("{x} {y} {z}");
+                                    ui.monospace(&coords);
+                                    if ui.button("Copy").clicked() {
+                                        ui.ctx().copy_text(coords);
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    if f.probe.is_some() || f.pinned || f.scan.is_none() && !f.radar {
+                        ui.separator();
+                        caption(ui, if f.pinned { "PINNED" } else { "INSPECTOR" });
+                        if let Some(b) = &f.probe {
+                            ui.colored_label(
+                                MINT,
+                                b.id.strip_prefix("minecraft:").unwrap_or(&b.id),
+                            );
+                            ui.monospace(format!("{}  {}  {}", b.x, b.y, b.z));
+                            for (k, v) in &b.state {
+                                ui.label(format!("{k}   {v}"));
+                            }
+                            ui.label(format!(
+                                "Light {}    Sky {}    Input {}",
+                                b.light, b.sky, b.input
+                            ));
+                            ui.horizontal(|ui| {
+                                ui.monospace(format!("Signal {:2}", b.signal));
+                                if ui.button("Copy CSV").clicked() {
+                                    let mut csv = String::from("tick,signal\n");
+                                    for (t, s) in &self.feed.history {
+                                        csv += &format!("{t},{s}\n");
+                                    }
+                                    ui.ctx().copy_text(csv);
+                                }
+                            });
+                            let (r, _) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), 75.),
+                                Sense::hover(),
+                            );
+                            let p = ui.painter();
+                            p.rect_filled(r, 0, BG);
+                            let mut prev: Option<(u64, Pos2)> = None;
+                            for &(tick, s) in &self.feed.history {
+                                let point = pos2(
+                                    r.right() - (f.tick - tick) as f32 * r.width() / 199.,
+                                    r.bottom() - 4. - (r.height() - 8.) * s as f32 / 15.,
+                                );
+                                if let Some((t, a)) = prev
+                                    && t + 1 == tick
+                                {
+                                    let step = pos2(point.x, a.y);
+                                    p.line_segment([a, step], Stroke::new(1.5_f32, MINT));
+                                    p.line_segment([step, point], Stroke::new(1.5_f32, MINT));
+                                }
+                                p.circle_filled(point, 1., MINT);
+                                prev = Some((tick, point));
+                            }
+                            let timing = self.feed.timing();
+                            if let Some(high) = timing.high {
+                                ui.horizontal(|ui| {
+                                    ui.monospace(format!("High {high}t"));
+                                    if let Some(t) = timing.period {
+                                        ui.monospace(format!("Period {t}t"));
+                                    }
+                                });
+                            }
+                        } else {
+                            ui.label(if f.pinned {
+                                "Pin outside loaded chunks"
+                            } else {
+                                "Alt I   Inspect a block"
+                            });
+                        }
+                    }
+                    if !f.radar && f.players.is_empty() {
+                        return;
                     }
                     ui.separator();
                     caption(ui, &format!("PLAYERS   {}", f.players.len()));
-                    if !f.radar && f.players.is_empty() {
-                        ui.label("Alt R   Enable radar");
-                    }
                     ui.add(
                         TextEdit::singleline(&mut self.query)
                             .hint_text("Find player")
@@ -175,6 +260,9 @@ impl Scope {
                                 format!("    {} ms", p.ping)
                             };
                             ui.label(format!("ΔY {:+.1}{ping}", p.y - f.me.y));
+                            if let Some(speed) = self.feed.speed(&p.name) {
+                                ui.monospace(format!("{speed:.1} blocks/s"));
+                            }
                             if ui.button("Copy coordinates").clicked() {
                                 ui.ctx()
                                     .copy_text(format!("{:.1} {:.1} {:.1}", p.x, p.y, p.z));
@@ -188,7 +276,8 @@ impl Scope {
             .show(ctx, |ui| {
                 let r = ui.max_rect();
                 let c = r.center();
-                let p = ui.painter();
+                let painter = ui.painter_at(r);
+                let p = &painter;
                 dots(p, r);
                 let size = r.width().min(r.height()) * 0.41;
                 if ui.rect_contains_pointer(r) {
@@ -215,6 +304,23 @@ impl Scope {
                         MUTE,
                     );
                 }
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .max_rect(Rect::from_min_size(r.min + vec2(14., 12.), vec2(265., 32.))),
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            for zoom in [24., 64., 128., 256.] {
+                                if ui
+                                    .selectable_label(self.radius == zoom, format!("{zoom:.0}m"))
+                                    .clicked()
+                                {
+                                    self.radius = zoom;
+                                }
+                            }
+                        });
+                    },
+                );
+                draw_hits(ui, p, f, size, self.radius, &mut self.selected);
                 let a = f.yaw.to_radians();
                 let dir = vec2(-a.sin(), a.cos());
                 p.add(Shape::convex_polygon(
@@ -291,5 +397,77 @@ impl Scope {
                     MUTE,
                 );
             });
+    }
+}
+
+fn draw_hits(
+    ui: &Ui,
+    p: &Painter,
+    f: &asymptotic::live::Frame,
+    size: f32,
+    radius: f32,
+    selected: &mut Option<[i32; 3]>,
+) {
+    let r = p.clip_rect();
+    let c = r.center();
+    let target = selected.or_else(|| f.hits.first().map(|h| [h.x, h.y, h.z]));
+    let mut highlighted = None;
+    let mut near = None;
+    for h in f.hits.iter().rev() {
+        let d = vec2(
+            (h.x as f64 + 0.5 - f.me.x) as f32,
+            (h.z as f64 + 0.5 - f.me.z) as f32,
+        );
+        let point = c + d * (size / radius.max(d.length()));
+        let coords = [h.x, h.y, h.z];
+        if let Some(cursor) = ui.input(|i| i.pointer.hover_pos()) {
+            let dist = cursor.distance(point);
+            if dist <= 9. && near.as_ref().is_none_or(|(prev, _)| dist <= *prev) {
+                near = Some((dist, coords));
+            }
+        }
+        let active = target == Some(coords);
+        let marker = Rect::from_center_size(point, Vec2::splat(if active { 12. } else { 8. }));
+        p.rect_filled(marker.expand(1.), 0, BG);
+        p.rect_filled(marker, 0, if active { INK } else { BLUE });
+        p.rect_filled(marker.shrink(2.), 0, BG);
+        if active {
+            highlighted = Some((point, h));
+        }
+    }
+    if let Some((_, coords)) = near {
+        if ui.input(|i| i.pointer.primary_clicked()) {
+            *selected = Some(coords);
+        }
+        if let Some(h) = f.hits.iter().find(|h| [h.x, h.y, h.z] == coords) {
+            let d = vec2(
+                (h.x as f64 + 0.5 - f.me.x) as f32,
+                (h.z as f64 + 0.5 - f.me.z) as f32,
+            );
+            highlighted = Some((c + d * (size / radius.max(d.length())), h));
+        }
+    }
+    if let Some((point, h)) = highlighted {
+        p.line_segment([c, point], Stroke::new(1.5_f32, BLUE));
+        let label = format!(
+            "{}   ΔY {:+}",
+            h.id.trim_start_matches("minecraft:"),
+            h.y - f.me.y.floor() as i32
+        );
+        let galley = p.layout_no_wrap(label, FontId::monospace(14.), INK);
+        let left = (point.x - galley.size().x / 2.).clamp(
+            r.left() + 6.,
+            (r.right() - galley.size().x - 6.).max(r.left() + 6.),
+        );
+        let at = pos2(
+            left,
+            if point.y < r.top() + 75. {
+                point.y + 14.
+            } else {
+                point.y - 30.
+            },
+        );
+        p.rect_filled(Rect::from_min_size(at, galley.size()).expand(3.), 0, PANEL);
+        p.galley(at, galley, INK);
     }
 }

@@ -17,3 +17,10 @@ Each step should leave an independently reviewable commit. Keep worlds, game lib
 - Compile a shared set of instruments against each supported version. Isolate rendering, input and game API changes in small adapters. Exercise the jars with matching runtimes.
 - Make controls discoverable inside the game. Let desktop users open local saves and change dimensions directly. Keep manual folder selection available.
 - Package clean Prism instances, individual Fabric jars and native downloads. Check metadata, archive contents and release URLs before sending users to them.
+
+## 0.3 field tools
+
+1. Share block groups between the game, offline map and CLI. Keep exact IDs usable for modded blocks.
+2. Search loaded blocks within a fixed work budget. Show relative direction, height and coordinates in the HUD. Recheck results and discard stale worlds.
+3. Make map results clickable, plot the same observations in Live and measure redstone pulses. Keep the game HUD useful with the desktop closed.
+4. Exercise negative coordinates, world changes, partial network frames, dense scans and all eight builds. Walk through the packaged UI and verify public downloads.

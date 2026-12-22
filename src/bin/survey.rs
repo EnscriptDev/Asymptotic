@@ -1,6 +1,9 @@
 //! Scriptable block queries with one JSON object per match.
 use anyhow::{Context, Result, bail, ensure};
-use asymptotic::world::{Block, World};
+use asymptotic::{
+    query::Query,
+    world::{Block, World},
+};
 use std::{
     io::{self, Write},
     path::Path,
@@ -15,7 +18,9 @@ fn emit(out: &mut impl Write, x: i32, y: i32, z: i32, b: &Block) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "--help" {
-        println!("survey SAVE get X Y Z\nsurvey SAVE find BLOCK_ID\nsurvey SAVE check");
+        println!(
+            "survey SAVE get X Y Z\nsurvey SAVE find BLOCK_ID[PROPERTY=VALUE] or '#storage'\nsurvey SAVE check"
+        );
         return Ok(());
     }
     let world = World::open(Path::new(&args[0]))?;
@@ -34,18 +39,17 @@ fn main() -> Result<()> {
         }
         [cmd] if cmd == "check" => scan(&world, &mut failed, |_, _, _| Ok(()))?,
         [cmd, id] if cmd == "find" => {
-            let name = if id.contains(':') {
-                id.clone()
-            } else {
-                format!("minecraft:{id}")
-            };
+            let query = Query::parse(id)?;
             scan(&world, &mut failed, |x, z, chunk| {
                 let mut result = Ok(());
-                chunk.find(&name, |dx, y, dz, block| {
-                    if result.is_ok() {
-                        result = emit(&mut out, x * 16 + dx, y, z * 16 + dz, block);
-                    }
-                });
+                chunk.search(
+                    |b| query.matches(b),
+                    |dx, y, dz, block| {
+                        if result.is_ok() {
+                            result = emit(&mut out, x * 16 + dx, y, z * 16 + dz, block);
+                        }
+                    },
+                );
                 result
             })?;
         }

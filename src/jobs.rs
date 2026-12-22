@@ -1,5 +1,6 @@
 use asymptotic::{
     map::Tile,
+    query::Query,
     world::{Pair, World},
 };
 use eframe::egui::Context;
@@ -52,7 +53,11 @@ impl Loader {
     }
 }
 
-pub type Hit = [i32; 3];
+#[derive(Clone, Debug)]
+pub struct Hit {
+    pub pos: [i32; 3],
+    pub id: String,
+}
 #[derive(Default)]
 pub struct Progress {
     pub done: usize,
@@ -61,26 +66,32 @@ pub struct Progress {
     pub nearest: Vec<Hit>,
 }
 
-pub fn search(ctx: &Context, world: Arc<World>, origin: Pair, name: String) -> Receiver<Progress> {
+pub fn search(ctx: &Context, world: Arc<World>, origin: Pair, query: Query) -> Receiver<Progress> {
     let (sender, receiver) = mpsc::sync_channel(1);
     let ctx = ctx.clone();
     thread::spawn(move || {
-        let mut best = BinaryHeap::new();
+        let mut best: BinaryHeap<(i64, [i32; 3], String)> = BinaryHeap::new();
         let mut report = Progress::default();
         for &(cx, cz) in world.tiles.values().flatten() {
             match world.chunk((cx, cz)) {
                 Err(_) => report.failed += 1,
-                Ok(chunk) => chunk.find(&name, |x, y, z, _| {
-                    report.count += 1;
-                    let (x, z) = (x + cx * 16, z + cz * 16);
-                    let d = i64::from(x - origin.0).pow(2) + i64::from(z - origin.1).pow(2);
-                    let item = (d, [x, y, z]);
-                    if best.len() < 64 {
-                        best.push(item);
-                    } else if item < *best.peek().unwrap() {
-                        *best.peek_mut().unwrap() = item;
-                    }
-                }),
+                Ok(chunk) => chunk.search(
+                    |b| query.matches(b),
+                    |x, y, z, b| {
+                        report.count += 1;
+                        let (x, z) = (x + cx * 16, z + cz * 16);
+                        let d = i64::from(x - origin.0).pow(2) + i64::from(z - origin.1).pow(2);
+                        let pos = [x, y, z];
+                        if best.len() < 64 {
+                            best.push((d, pos, b.short().to_owned()));
+                        } else if best
+                            .peek()
+                            .is_some_and(|(distance, xyz, _)| (d, pos) < (*distance, *xyz))
+                        {
+                            *best.peek_mut().unwrap() = (d, pos, b.short().to_owned());
+                        }
+                    },
+                ),
             }
             report.done += 1;
             if report.done % 32 == 0 || report.done == world.count {
@@ -88,7 +99,7 @@ pub fn search(ctx: &Context, world: Arc<World>, origin: Pair, name: String) -> R
                     .clone()
                     .into_sorted_vec()
                     .into_iter()
-                    .map(|(_, p)| p)
+                    .map(|(_, pos, id)| Hit { pos, id })
                     .collect();
                 let update = Progress {
                     done: report.done,

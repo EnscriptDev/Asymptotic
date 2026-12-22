@@ -1,6 +1,6 @@
 def game = gradle.gameVersion
 def target = gradle.platform
-version = '0.2.0'
+version = '0.3.0'
 group = 'dev.enscript'
 base.archivesName = "asymptotic-${game}"
 layout.buildDirectory = file("build/${game}")
@@ -32,3 +32,17 @@ processResources {
     filesMatching('*.json') { expand metadata }
 }
 jar { from('../LICENSE') }
+
+sourceSets.create('sweep') {
+    java.srcDir 'src/check/java'
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.runtimeClasspath
+}
+tasks.register('checkSweep', JavaExec) {
+    dependsOn sweepClasses
+    workingDir = layout.buildDirectory.get().asFile
+    classpath = sourceSets.sweep.runtimeClasspath
+    mainClass = 'dev.enscript.asymptotic.SweepCheck'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+}
+check.dependsOn checkSweep
