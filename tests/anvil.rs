@@ -290,3 +290,41 @@ fn empty_regions_are_placeholders_but_partial_headers_are_reported() {
     fs::write(&path, [0; 100]).unwrap();
     assert_eq!(World::open(dir.path()).unwrap().warnings.len(), 1);
 }
+
+#[test]
+fn palette_query_matches_groups_and_saved_state_in_cli() {
+    use asymptotic::query::{Query, groups};
+    let dir = region(3, &nbt());
+    let chunk = World::open(dir.path()).unwrap().chunk((-1, -33)).unwrap();
+    let lever = chunk.column(12, None).unwrap().1;
+    for name in groups() {
+        assert_eq!(
+            Query::parse(&format!("#{name}")).unwrap().matches(lever),
+            name == "Redstone"
+        );
+    }
+    for invalid in [
+        "#unknown",
+        "air[",
+        "test:",
+        "lever[powered]",
+        "lever[a=b,a=c]",
+    ] {
+        assert!(Query::parse(invalid).is_err());
+    }
+    for (name, count) in [
+        ("#redstone", 1),
+        ("lever[powered=true]", 1),
+        ("minecraft:lever[powered=false]", 0),
+        ("#storage", 0),
+        ("test:block_1", 1),
+    ] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_survey"))
+            .arg(dir.path())
+            .args(["find", name])
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout.iter().filter(|&&b| b == b'\n').count(), count);
+    }
+}

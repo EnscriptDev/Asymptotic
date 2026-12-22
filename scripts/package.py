@@ -132,7 +132,7 @@ def desktop():
             run("iconutil", "-c", "icns", icons, "-o", resources / "Asymptotic.icns")
             info = dict(CFBundleExecutable="asymptotic", CFBundleIdentifier="dev.enscript.asymptotic",
                         CFBundleName="Asymptotic", CFBundleIconFile="Asymptotic.icns", CFBundlePackageType="APPL",
-                        CFBundleVersion="2", CFBundleShortVersionString=VERSION, NSHighResolutionCapable=True)
+                        CFBundleVersion="3", CFBundleShortVersionString=VERSION, NSHighResolutionCapable=True)
             (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
             for path in [runtime, folder / "survey", app]:
                 run("codesign", "--force", "--sign", "-", path)

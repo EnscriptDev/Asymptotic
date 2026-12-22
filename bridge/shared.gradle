@@ -1,6 +1,6 @@
 def game = gradle.gameVersion
 def target = gradle.platform
-version = '0.2.0'
+version = '0.3.0'
 group = 'dev.enscript'
 base.archivesName = "asymptotic-${game}"
 layout.buildDirectory = file("build/${game}")
