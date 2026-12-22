@@ -40,6 +40,7 @@ sourceSets.create('sweep') {
 }
 tasks.register('checkSweep', JavaExec) {
     dependsOn sweepClasses
+    workingDir = layout.buildDirectory.get().asFile
     classpath = sourceSets.sweep.runtimeClasspath
     mainClass = 'dev.enscript.asymptotic.SweepCheck'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }

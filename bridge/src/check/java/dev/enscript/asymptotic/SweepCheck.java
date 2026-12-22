@@ -13,16 +13,16 @@ public final class SweepCheck {
         final int[] calls = {0};
         Sweep.Lookup deposits = (x, y, z) -> {
             calls[0]++;
-            return y == -59 && z == -123 && (x == -26 || x == -11 || x == 5 || x == 6)
+            return y == -59 && z == -123 && (x == -26 || x == -11 || x == 13 || x == 14)
                 ? "minecraft:deepslate_diamond_ore" : null;
         };
-        for (int t = 0; t < 12 && !sweep.ready; ++t) {
+        for (int t = 0; t < 30 && !sweep.ready; ++t) {
             calls[0] = 0;
             sweep.tick(-11,-59,-123, deposits);
             check(calls[0] <= Sweep.BUDGET + Sweep.LIMIT);
         }
         check(sweep.ready && sweep.hits.size() == 3);
-        check(sweep.hits.get(0).x == -11 && sweep.hits.get(2).x == 5);
+        check(sweep.hits.get(0).x == -11 && sweep.hits.get(2).x == 13);
         sweep.tick(-11,-59,-123, (x,y,z) -> null);
         check(sweep.hits.isEmpty());
         sweep.select("test:marker");

@@ -12,7 +12,7 @@ final class Sweep {
         String id(int x, int y, int z);
     }
 
-    static final int RADIUS = 16, LIMIT = 32, BUDGET = 1536;
+    static final int RADIUS = 24, LIMIT = 32, BUDGET = 2048;
     static final Map<String, Set<String>> GROUPS = groups();
     private static final int[] OFFSETS = offsets();
     private final List<Hit> pending = new ArrayList<>(LIMIT);

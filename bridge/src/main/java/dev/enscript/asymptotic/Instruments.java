@@ -200,7 +200,7 @@ public final class Instruments {
             String name = FieldTools.shortName(frame.scan);
             int gold = 0xffffc16e;
             if (frame.hits.isEmpty()) {
-                top = panel(g, game.font, top, w, gold, name + (frame.scanReady ? "   No hits" : "   Scanning"));
+                top = panel(g, game.font, top, w, gold, name + "   24m" + (frame.scanReady ? "   No hits" : "   Scanning"));
             } else {
                 Sweep.Hit h = frame.hits.get(0);
                 int d = (int)Math.round(h.distance(frame.me.x, frame.me.y, frame.me.z));
