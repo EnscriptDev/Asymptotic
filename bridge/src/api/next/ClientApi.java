@@ -10,4 +10,11 @@ final class ClientApi {
     static boolean hidden(Minecraft mc) { return mc.gui.hud.isHidden(); }
     static float yaw(Player p) { return p.getYRot(); }
     static boolean removed(Player p) { return p.isRemoved(); }
+    static float pitch(Player p) { return p.getXRot(); }
+    static void face(Player p, float yaw, float pitch) {
+        p.setYRot(yaw);
+        p.setXRot(pitch);
+    }
+    static boolean pauseOnLostFocus(Minecraft mc) { return mc.options.pauseOnLostFocus; }
+    static void pauseOnLostFocus(Minecraft mc, boolean pause) { mc.options.pauseOnLostFocus = pause; }
 }

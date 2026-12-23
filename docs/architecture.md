@@ -29,3 +29,15 @@ The client and Rust reader share [one block list](../bridge/src/main/resources/a
 When an instrument is active, the mod sends a version 1 JSON snapshot over nonblocking UDP to `127.0.0.1:42781`. Each datagram carries a random session ID, sequence number, dimension, local position and yaw. Radar adds names, positions and available latency. The probe adds coordinates, block ID, state properties, light and signal values. Optional scan fields carry the group or exact ID, completion flag and up to 32 block positions. No game account credentials or server addresses are included.
 
 This is a one-way, unauthenticated local link. Other local programs can receive or forge datagrams. The Rust receiver validates frames, rejects reordered ticks in the current session and clears data after 1.5 seconds of silence. Movement history spans 100 ticks. Signal history spans 200. A new dimension or session clears both. Traces stay in memory unless copied.
+
+## Agent control
+
+Commands enter the game through one path: an MCP endpoint the mod serves at `http://127.0.0.1:42782/mcp`. `ASYMPTOTIC_MCP_PORT` or `-Dasymptotic.mcp.port` changes the port, and `off` disables it. The live link stays one-way.
+
+`Mcp` holds the protocol and has no game types. Each POST gets one JSON reply: no event streams and no sessions. It answers stateless 2026-07-28 requests and the older `initialize` handshake on the same endpoint. It rejects any Host or Origin that is not loopback on its own port, which stops web pages and DNS rebinding. Any program running as the user can still call it.
+
+HTTP threads never touch the game. Instant tools run as client tasks, and a task skips itself if its caller has given up. Actions run in a single slot that advances at the end of each client tick, so a new action, `stop`, a cancelled request, an opened screen or a world change ends the current one.
+
+Starting an action puts the agent in control until the user clicks or presses a key in the game window, or the agent calls `stop`. Meanwhile the HUD shows a banner and the mouse stays released, so it can't turn the camera. The click that only brings the window to the front is ignored. Taking over interrupts the running action, and the agent's next action takes control again. The lock prevents accidental conflicts. It does not defend against a hostile agent. A screen that `use` opens, such as a chest, counts as its result, and `stop` closes it. Agents cannot otherwise work menus. Keys are pressed again every tick and released when the action ends. While an action runs, single player stays unpaused when the window loses focus. The setting returns afterwards.
+
+Tools fail only when nothing was attempted, such as bad arguments, no world or a block out of reach. An action that started reports a status (`arrived`, `stuck`, `timeout`, `interrupted` or `done`), the final position and health. Walks follow a straight line and stop after 2 seconds without progress. Scans reuse the field scanner and its 24-block radius.

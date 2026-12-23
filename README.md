@@ -34,6 +34,16 @@ The scanner also finds valuables, redstone, portals, spawners and any block you 
 - **Map** opens local Java saves without a login. Select a world or drop a save folder onto the window. Inspect the surface or a Y level, find a block ID and export a PNG. Use a closed world or snapshot for consistent results.
 - **Live** graphs 200 client ticks, measures pulse width and period, and tracks nearby players and their speed. Radar sees player entities the server sends to your client. Check server rules before using it.
 
+## Agent control
+
+While the game runs, the mod serves an MCP endpoint at `http://127.0.0.1:42782/mcp` so an agent can read the player's state, look, walk, use items and blocks, and scan for blocks. Connect Claude Code with:
+
+```sh
+claude mcp add --transport http asymptotic http://127.0.0.1:42782/mcp
+```
+
+While the agent is in control a banner shows at the top of the screen and your mouse doesn't move the camera. Click or press a key in the game window to take control back. Agent control is in development and tested on 1.20.1. See [agent control](docs/architecture.md#agent-control) for the details.
+
 ## Scripting
 
 The launcher includes `survey` in its executable directory. On macOS look inside `Asymptotic.app/Contents/MacOS`. On Windows use `survey.exe`. Replace `World` with a save or region directory.

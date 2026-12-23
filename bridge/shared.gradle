@@ -46,3 +46,10 @@ tasks.register('checkSweep', JavaExec) {
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }
 check.dependsOn checkSweep
+tasks.register('checkMcp', JavaExec) {
+    dependsOn sweepClasses
+    classpath = sourceSets.sweep.runtimeClasspath
+    mainClass = 'dev.enscript.asymptotic.McpCheck'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+}
+check.dependsOn checkMcp

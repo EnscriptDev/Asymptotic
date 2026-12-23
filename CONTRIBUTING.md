@@ -20,6 +20,8 @@ For scanner changes, run the Gradle build above. It includes `checkSweep` for th
 
 For launcher changes, point `ASYMPTOTIC_HOME` at an empty temporary directory. Build the complete bundle, create two instances and verify that a mod change in one leaves the other untouched. Keep account files, sign-in codes and raw launch arguments out of reports.
 
+For agent control changes, run the Gradle build above. It includes `checkMcp` for both protocol eras, header and origin checks, and an HTTP round trip. Start a client without a Microsoft account with `bridge/gradlew -p bridge -Pmc=1.20.1 runClient`, open a disposable world, connect an MCP client and call each tool. Check that the banner appears, that the mouse doesn't turn the camera while the agent is in control, that a click or key press takes over without attacking, that `stop` closes a chest and that every ending releases the action's keys, and that the game keeps running while its window is in the background.
+
 For live changes, select the target with `-Pmc` and build with JDK 25. On Windows use `bridge\gradlew.bat`. Test the jar in `bridge/build/<version>/libs/` in a fresh Fabric instance. Create a disposable world, inspect and pin a block, then compare its state with `survey get` after closing the world. Check that pausing clears stale readings. Test player changes with a second client on a server you control.
 
 Add game versions in [targets.json](bridge/targets.json). Put version-specific code in the smallest applicable adapter. Keep the wire format stable. Run `python3 scripts/package.py bridges` to build all targets and Prism imports. The desktop packaging step expects those jars in `dist/release/`.
@@ -30,4 +32,4 @@ For a release, collect the four desktop archives, jars and Prism imports from on
 
 ## Pull requests
 
-Describe the problem, the change and what you verified. Include a screenshot for UI changes or a repeatable measurement for performance claims. Keep the reader read-only and the live link one-way. Use original artwork and preserve the [license](LICENSE).
+Describe the problem, the change and what you verified. Include a screenshot for UI changes or a repeatable measurement for performance claims. Keep the save reader read-only and the live link one-way. Commands enter the game only through the MCP endpoint. Use original artwork and preserve the [license](LICENSE).
