@@ -53,6 +53,20 @@ final class Mcp {
         JsonObject call(Args args) throws Failure;
     }
 
+    /** A handler result member holding images. It is moved into the content list, not shown as text. */
+    static final String IMAGES = "_images";
+
+    /** Adds an image to a handler result. */
+    static void image(JsonObject result, String mimeType, byte[] data) {
+        JsonElement list = result.get(IMAGES);
+        if (list == null) result.add(IMAGES, list = new JsonArray());
+        JsonObject image = new JsonObject();
+        image.addProperty("type", "image");
+        image.addProperty("data", Base64.getEncoder().encodeToString(data));
+        image.addProperty("mimeType", mimeType);
+        list.getAsJsonArray().add(image);
+    }
+
     /** A problem the agent can fix or work around. Returned as a tool result with isError set. */
     static final class Failure extends Exception {
         Failure(String message) { super(message); }
@@ -233,17 +247,21 @@ final class Mcp {
             if (args != null && !args.isJsonNull() && !args.isJsonObject()) throw new Failure("arguments must be an object");
             JsonObject values = args == null || args.isJsonNull() ? new JsonObject() : args.getAsJsonObject();
             JsonObject data = tool.handler.call(new Args(values, id.toString()));
+            JsonElement images = data.remove(IMAGES);
             text.addProperty("text", JSON.toJson(data));
+            content.add(text);
+            if (images != null) for (JsonElement image : images.getAsJsonArray()) content.add(image);
             result.add("structuredContent", data);
             result.addProperty("isError", false);
         } catch (Failure ex) {
             text.addProperty("text", ex.getMessage());
+            content.add(text);
             result.addProperty("isError", true);
         } catch (RuntimeException ex) {
             text.addProperty("text", "Internal error: " + ex);
+            content.add(text);
             result.addProperty("isError", true);
         }
-        content.add(text);
         result.add("content", content);
         return modern ? complete(id, result) : ok(id, result);
     }
@@ -380,7 +398,7 @@ final class Mcp {
         return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    /** JSON Schema for a tool's arguments. Every tool takes a flat object. */
+    /** JSON Schema for a tool's arguments, which always form one object. */
     static final class Schema {
         private final JsonObject properties = new JsonObject();
         private final JsonArray required = new JsonArray();
@@ -403,6 +421,13 @@ final class Mcp {
 
         Schema choice(String name, String description, boolean needed, String... values) {
             return add(name, "string", description, needed, values);
+        }
+
+        /** Adds a property with a full JSON Schema, for arrays and nested objects. */
+        Schema property(String name, JsonObject schema, boolean needed) {
+            properties.add(name, schema);
+            if (needed) required.add(new JsonPrimitive(name));
+            return this;
         }
 
         private Schema add(String name, String type, String description, boolean needed, String[] values) {
@@ -486,6 +511,18 @@ final class Mcp {
 
         String string(String name, String fallback) throws Failure {
             return has(name) ? string(name) : fallback;
+        }
+
+        /** The argument as given, or null when absent. Callers validate its shape. */
+        JsonElement raw(String name) {
+            return has(name) ? values.get(name) : null;
+        }
+
+        JsonArray array(String name) throws Failure {
+            JsonElement e = raw(name);
+            if (e == null) throw new Failure("Missing argument: " + name);
+            if (!e.isJsonArray()) throw new Failure(name + " must be an array");
+            return e.getAsJsonArray();
         }
 
         void only(String... names) throws Failure {

@@ -78,7 +78,7 @@ public final class Instruments {
 
     public static boolean key(int action, int key, int modifiers) {
         Minecraft game = Minecraft.getInstance();
-        if (action == PRESS) Control.keyPressed(key, modifiers);
+        if (action != RELEASE && Control.blocksKey(key)) return true;
         if (game.level == null || game.player == null || action == RELEASE) return false;
         if (key == KEY_F8 && modifiers == 0) {
             if (action != PRESS) return true;

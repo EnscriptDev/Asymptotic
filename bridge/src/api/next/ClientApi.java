@@ -1,8 +1,13 @@
 package dev.enscript.asymptotic;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
 
 final class ClientApi {
     static Screen screen(Minecraft mc) { return mc.gui.screen(); }
@@ -15,6 +20,11 @@ final class ClientApi {
         p.setYRot(yaw);
         p.setXRot(pitch);
     }
-    static boolean pauseOnLostFocus(Minecraft mc) { return mc.options.pauseOnLostFocus; }
-    static void pauseOnLostFocus(Minecraft mc, boolean pause) { mc.options.pauseOnLostFocus = pause; }
+    static ChatComponent chat(Minecraft mc) { return mc.gui.hud.getChat(); }
+    static Inventory inventory(Player p) { return p.getInventory(); }
+    static ItemStack carried(Player p, AbstractContainerMenu menu) { return menu.getCarried(); }
+    /** What a narrator reads for a selection list row, such as a world or server name. */
+    static String label(Object row) {
+        return row instanceof ObjectSelectionList.Entry ? ((ObjectSelectionList.Entry<?>)row).getNarration().getString() : null;
+    }
 }

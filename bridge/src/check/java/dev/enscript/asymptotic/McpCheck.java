@@ -69,6 +69,16 @@ public final class McpCheck {
         mcp.tool("fail", "Fail", "Always fails.", new Mcp.Schema(), false, false, false, a -> {
             throw new Mcp.Failure("Not here");
         });
+        JsonObject sizes = new JsonObject();
+        sizes.addProperty("type", "array");
+        mcp.tool("picture", "Picture", "Returns an image.", new Mcp.Schema().property("sizes", sizes, true),
+                true, false, true, a -> {
+                    a.only("sizes");
+                    JsonObject out = new JsonObject();
+                    out.addProperty("count", a.array("sizes").size());
+                    Mcp.image(out, "image/png", new byte[] {1, 2, 3});
+                    return out;
+                });
         mcp.onCancel(id -> cancelled = id);
         ExecutorService pool = Executors.newCachedThreadPool();
         HttpServer server = mcp.serve(0, pool);
@@ -113,6 +123,20 @@ public final class McpCheck {
         Mcp.Reply raw = post(headers(), request("tools/call", "{\"name\":\"echo\",\"arguments\":{\"text\":\"a=b<c>\"}}"));
         check(raw.body.contains("a=b<c>") && !raw.body.contains("\\u003d"), "replies are not HTML-escaped");
 
+        JsonObject picture = list.getAsJsonArray("tools").get(2).getAsJsonObject();
+        check("array".equals(picture.getAsJsonObject("inputSchema").getAsJsonObject("properties")
+                .getAsJsonObject("sizes").get("type").getAsString()), "full schema for a property");
+        JsonObject image = json(post(headers(), request("tools/call",
+                "{\"name\":\"picture\",\"arguments\":{\"sizes\":[1,2]}}"))).getAsJsonObject("result");
+        JsonObject second = image.getAsJsonArray("content").get(1).getAsJsonObject();
+        check("image".equals(second.get("type").getAsString()) && "AQID".equals(second.get("data").getAsString())
+                && "image/png".equals(second.get("mimeType").getAsString()), "image follows the text");
+        check(!image.getAsJsonObject("structuredContent").has(Mcp.IMAGES)
+                && image.getAsJsonObject("structuredContent").get("count").getAsInt() == 2, "images stay out of the data");
+        JsonObject notArray = json(post(headers(), request("tools/call",
+                "{\"name\":\"picture\",\"arguments\":{\"sizes\":3}}"))).getAsJsonObject("result");
+        check(notArray.get("isError").getAsBoolean(), "array arguments are checked");
+
         JsonObject bad = json(post(headers(), request("tools/call",
                 "{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\",\"loud\":true}}"))).getAsJsonObject("result");
         check(bad.get("isError").getAsBoolean(), "argument problems are tool errors");
@@ -137,7 +161,7 @@ public final class McpCheck {
 
         JsonObject list = json(post(modern("tools/list", null), request("tools/list", meta(""))))
                 .getAsJsonObject("result");
-        check(list.getAsJsonArray("tools").size() == 2 && list.has("ttlMs"), "modern tool list");
+        check(list.getAsJsonArray("tools").size() == 3 && list.has("ttlMs"), "modern tool list");
 
         String call = request("tools/call", meta(",\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"}"));
         JsonObject result = json(post(modern("tools/call", "echo"), call)).getAsJsonObject("result");

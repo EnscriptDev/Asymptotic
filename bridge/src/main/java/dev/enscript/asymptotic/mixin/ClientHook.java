@@ -15,4 +15,10 @@ abstract class ClientHook {
         Control.tick(Minecraft.getInstance());
         Instruments.tick(Minecraft.getInstance());
     }
+
+    /** Losing window focus must not pause the game under the agent. The agent's own Escape still pauses. */
+    @Inject(method = "pauseGame", at = @At("HEAD"), cancellable = true)
+    private void asymptotic$pause(boolean showMenu, CallbackInfo ci) {
+        if (Control.blocksUser()) ci.cancel();
+    }
 }

@@ -23,7 +23,8 @@ sourceSets.main.java {
     srcDir "src/api/${target.api}"
     srcDir "src/hud/${target.hud}"
     srcDir "src/menu/${target.menu}"
-    srcDir "src/input/${game.startsWith('1.') ? 'classic' : 'event'}"
+    srcDir "src/input/${target.input}"
+    srcDir "src/capture/${target.capture}"
 }
 processResources {
     def metadata = [game:game, release:project.version, runtime:target.java,
