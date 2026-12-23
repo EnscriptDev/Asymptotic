@@ -38,10 +38,13 @@ import java.util.concurrent.TimeoutException;
  */
 public final class Control {
     static final int DEFAULT_PORT = 42782;
+    private static final String WAIT = "How long to wait before returning, 0 to 50. Default 45";
     private static final int PRESS = 1, RELEASE = 0;
     private static final Set<Integer> keysDown = ConcurrentHashMap.newKeySet(), buttonsDown = ConcurrentHashMap.newKeySet();
     private static boolean started, agent, injecting;
     private static Action current;
+    /** The last action that could outlive its call, running or finished. */
+    private static Action job;
     private static long lastInactive;
     private static long clock;
 
@@ -236,7 +239,8 @@ public final class Control {
                 + "(player, inventory, chat), get_screen (the open menu's buttons, text fields, list rows and slots) "
                 + "and screenshot (what the window shows). Act with input, which sends any keys, typing, clicks and "
                 + "camera turns, so it can do anything a person at the keyboard can, in the world and in every menu, "
-                + "including the title screen. click, chat, look_at, walk_to and use are shortcuts for common jobs "
+                + "including the title screen. go_to finds its own way and build makes whole structures. "
+                + "click, chat, look_at, walk_to and use are shortcuts for common jobs "
                 + "that check their own results. Screen positions are GUI coordinates as get_screen reports them. "
                 + "World positions are in blocks and Y is up. Yaw 0 faces south (+Z), 90 west, 180 north and 270 "
                 + "east; pitch 90 looks straight down. The game runs 20 ticks per second. One action runs at a time "
@@ -349,6 +353,9 @@ public final class Control {
         steps.add("items", step);
         steps.addProperty("minItems", 1);
         steps.addProperty("maxItems", 200);
+        JsonObject ops = type("array");
+        ops.addProperty("description", "What to build, applied in order");
+        ops.add("items", type("object"));
         mcp.tool("input", "Send keyboard and mouse input",
                 "Sends keys, typing, clicks and camera turns to the game the way a person would, so it reaches "
                         + "everything: the world, every menu and the client's own hotkeys. Steps run in order, tick by "
@@ -410,8 +417,64 @@ public final class Control {
                     a.only("x", "y", "z", "yaw", "pitch");
                     return run(new Actions.Look(a));
                 });
+        mcp.tool("go_to", "Find a way to a position",
+                "Finds a route to a block position and walks it: around obstacles, up single steps, down drops of up to "
+                        + "3 blocks and across water. It avoids lava, fire and portals, never breaks or places blocks, "
+                        + "and doesn't open doors. Ends with arrived, stuck (with the closest reachable spot) or "
+                        + "interrupted. A long walk returns status running; call progress to keep waiting.",
+                new Schema().number("x", "Block X", true).number("z", "Block Z", true)
+                        .number("y", "Block Y of the feet. Leave out for any height", false)
+                        .integer("range", "How close is close enough, in blocks. Default 0", false)
+                        .bool("sprint", "Sprint on straight stretches. Default true")
+                        .integer("wait_seconds", WAIT, false),
+                false, false, true, a -> {
+                    a.only("x", "y", "z", "range", "sprint", "wait_seconds");
+                    int wait = a.integer("wait_seconds", 45, 0, 50);
+                    return run(new Jobs.Go(a), wait);
+                });
+        mcp.tool("build", "Build a structure",
+                "Makes the world match a layout using blocks from the inventory. It walks where it needs to, picks the "
+                        + "order, towers up on temporary blocks to reach high places and takes them down again, and checks "
+                        + "every block. Blocks that are already right are kept, so calling it again resumes or repairs. "
+                        + "ops apply in order and later ones win. Positions are relative to origin. Each op is one of:\n"
+                        + "{\"box\": [[x, y, z], [x, y, z]], \"block\": ID, \"shape\": \"solid\"} fills a box. hollow "
+                        + "keeps only its faces, and walls only its sides.\n"
+                        + "{\"at\": [[x, y, z], ...], \"block\": ID} sets single blocks.\n"
+                        + "{\"layers\": [[\"###\", \"# #\"], ...], \"key\": {\"#\": ID}, \"at\": [x, y, z]} draws "
+                        + "layers from the bottom up; each has rows toward +z of characters toward +x. Spaces and dots "
+                        + "are left alone.\n"
+                        + "Block air empties a cell only when something is there. Plain full blocks work best: directions "
+                        + "of stairs, logs and doors can't be chosen yet. Fails before starting if materials are missing "
+                        + "or other blocks are in the way; dry_run reports both. Bring some spare dirt for "
+                        + "scaffolding. Ends with done, incomplete, stuck or interrupted, or returns running; call "
+                        + "progress to keep waiting.",
+                new Schema().property("ops", ops, true).property("origin", corner("World position of [0, 0, 0]. Default is the world origin"), false)
+                        .bool("clear", "Break other blocks that are in the way. Default false")
+                        .string("scaffold", "Block ID for temporary blocks. Default is any common spare block", false)
+                        .bool("dry_run", "Only report materials and conflicts. Default false")
+                        .integer("wait_seconds", WAIT, false),
+                false, true, true, a -> {
+                    a.only("ops", "origin", "clear", "scaffold", "dry_run", "wait_seconds");
+                    int wait = a.integer("wait_seconds", 45, 0, 50);
+                    Jobs.Build build = new Jobs.Build(a);
+                    if (!a.bool("dry_run", false)) return run(build, wait);
+                    return onClient(() -> {
+                        Minecraft game = Minecraft.getInstance();
+                        if (game.level == null || game.player == null) throw new Failure("No world is open");
+                        return build.plan(game);
+                    });
+                });
+        mcp.tool("progress", "Wait for a long action",
+                "Waits for the latest go_to or build to end and returns its result, or how far it is when time runs out.",
+                new Schema().integer("wait_seconds", WAIT, false), true, false, true, a -> {
+                    a.only("wait_seconds");
+                    int wait = a.integer("wait_seconds", 45, 0, 50);
+                    Action latest = onClient(() -> job);
+                    if (latest == null) throw new Failure("No go_to or build has run yet");
+                    return watch(latest, wait);
+                });
         mcp.tool("walk_to", "Walk to a position",
-                "Walks in a straight line toward x, z, jumping when blocked and swimming up in water. Ends with "
+                "Walks in a straight line toward x, z, unlike go_to, jumping when blocked and swimming up in water. Ends with "
                         + "status arrived (within tolerance and on the ground), stuck (no progress for 2 seconds), "
                         + "timeout or interrupted, plus the final position. Does not path around walls, drops or lava.",
                 new Schema().number("x", "Target X", true).number("z", "Target Z", true)
@@ -559,7 +622,9 @@ public final class Control {
         return await(result, 10);
     }
 
-    private static JsonObject run(Action action) throws Failure {
+    private static JsonObject run(Action action) throws Failure { return run(action, 0); }
+
+    private static JsonObject run(Action action, int wait) throws Failure {
         onClient(() -> {
             Minecraft game = Minecraft.getInstance();
             if (action.world() && (game.level == null || game.player == null))
@@ -576,9 +641,25 @@ public final class Control {
             if (current != null) interrupt(game, current, "Interrupted by " + action.name);
             take(game);
             current = action;
+            if (action.background()) job = action;
             return null;
         });
-        return await(action.done, action.limit / 20 + 5);
+        return action.background() ? watch(action, wait) : await(action.done, action.limit / 20 + 5);
+    }
+
+    /** Waits for a job to finish, or reports how far it is. */
+    private static JsonObject watch(Action action, int seconds) throws Failure {
+        try {
+            return action.done.get(seconds, TimeUnit.SECONDS);
+        } catch (TimeoutException ex) {
+            return onClient(() -> action.done.isDone() ? action.done.get()
+                    : action.describe(Minecraft.getInstance(), "running", "Still working. Call progress to wait for it, or stop to end it."));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new Failure("Interrupted");
+        } catch (ExecutionException ex) {
+            return await(action.done, 1);
+        }
     }
 
     private static <T> T await(CompletableFuture<T> future, long seconds) throws Failure {

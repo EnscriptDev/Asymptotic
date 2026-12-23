@@ -36,7 +36,7 @@ The scanner also finds valuables, redstone, portals, spawners and any block you 
 
 ## Agent control
 
-While the game runs, the mod serves an MCP endpoint at `http://127.0.0.1:42782/mcp` so an agent can play. It reads the player, the open menu, blocks and screenshots, and sends keys, typing, clicks and camera turns, so it can do what a person at the keyboard can, in the world and in every menu. Connect Claude Code with:
+While the game runs, the mod serves an MCP endpoint at `http://127.0.0.1:42782/mcp` so an agent can play. It reads the player, the open menu, blocks and screenshots, and sends keys, typing, clicks and camera turns, so it can do what a person at the keyboard can, in the world and in every menu. It also finds its own way to a position and builds a described structure in one call. Connect Claude Code with:
 
 ```sh
 claude mcp add --transport http asymptotic http://127.0.0.1:42782/mcp

@@ -57,6 +57,9 @@ final class Actions {
         /** Whether a screen opening now is the expected result rather than an interruption. */
         boolean opensScreens() { return false; }
 
+        /** Keeps running after the call that started it returns. The progress tool reports on it. */
+        boolean background() { return false; }
+
         /** Validates and prepares. A failure here means nothing happened. */
         void begin(Minecraft game) throws Failure { }
 
@@ -68,17 +71,20 @@ final class Actions {
         void report(Minecraft game, JsonObject out) { }
 
         void complete(Minecraft game, String status, String reason) {
-            if (done.isDone()) return;
+            if (!done.isDone()) done.complete(describe(game, status, reason));
+        }
+
+        JsonObject describe(Minecraft game, String status, String reason) {
             JsonObject out = new JsonObject();
             out.addProperty("status", status);
             if (reason != null) out.addProperty("reason", reason);
             report(game, out);
             out.addProperty("ticks", ticks);
-            done.complete(out);
+            return out;
         }
     }
 
-    private static void where(Minecraft game, JsonObject out) {
+    static void where(Minecraft game, JsonObject out) {
         if (game.player == null) return;
         out.add("position", Observe.position(game.player));
         out.addProperty("health", Observe.round(game.player.getHealth()));
