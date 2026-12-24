@@ -23,7 +23,8 @@ sourceSets.main.java {
     srcDir "src/api/${target.api}"
     srcDir "src/hud/${target.hud}"
     srcDir "src/menu/${target.menu}"
-    srcDir "src/input/${game.startsWith('1.') ? 'classic' : 'event'}"
+    srcDir "src/input/${target.input}"
+    srcDir "src/capture/${target.capture}"
 }
 processResources {
     def metadata = [game:game, release:project.version, runtime:target.java,
@@ -46,3 +47,17 @@ tasks.register('checkSweep', JavaExec) {
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }
 check.dependsOn checkSweep
+tasks.register('checkMcp', JavaExec) {
+    dependsOn sweepClasses
+    classpath = sourceSets.sweep.runtimeClasspath
+    mainClass = 'dev.enscript.asymptotic.McpCheck'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+}
+check.dependsOn checkMcp
+tasks.register('checkPlan', JavaExec) {
+    dependsOn sweepClasses
+    classpath = sourceSets.sweep.runtimeClasspath
+    mainClass = 'dev.enscript.asymptotic.PlanCheck'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+}
+check.dependsOn checkPlan

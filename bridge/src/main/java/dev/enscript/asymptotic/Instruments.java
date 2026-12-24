@@ -78,6 +78,7 @@ public final class Instruments {
 
     public static boolean key(int action, int key, int modifiers) {
         Minecraft game = Minecraft.getInstance();
+        if (action != RELEASE && Control.blocksKey(key)) return true;
         if (game.level == null || game.player == null || action == RELEASE) return false;
         if (key == KEY_F8 && modifiers == 0) {
             if (action != PRESS) return true;
@@ -126,7 +127,7 @@ public final class Instruments {
         }
     }
 
-    private static List<Point> players(Minecraft game) {
+    static List<Point> players(Minecraft game) {
         Player me = game.player;
         return game.level.players().stream()
                 .filter(p -> p != me && !ClientApi.removed(p))
@@ -180,6 +181,7 @@ public final class Instruments {
     }
 
     public static void draw(Canvas g) {
+        Control.draw(g);
         Minecraft game = Minecraft.getInstance();
         if (frame == null || ClientApi.hidden(game) || ClientApi.screen(game) != null || world != game.level) return;
         int w = Math.min(210, game.getWindow().getGuiScaledWidth() - (radar ? 110 : 18));

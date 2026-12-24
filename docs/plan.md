@@ -24,3 +24,10 @@ Each step should leave an independently reviewable commit. Keep worlds, game lib
 2. Search loaded blocks within a fixed work budget. Show relative direction, height and coordinates in the HUD. Recheck results and discard stale worlds.
 3. Make map results clickable, plot the same observations in Live and measure redstone pulses. Keep the game HUD useful with the desktop closed.
 4. Exercise negative coordinates, world changes, partial network frames, dense scans and all eight builds. Walk through the packaged UI and verify public downloads.
+
+## Agent control
+
+1. Serve MCP from the Fabric mod over HTTP on `127.0.0.1` while a world is open. Answer with plain JSON. Check Host and Origin so web pages cannot send commands. Write the JSON-RPC layer by hand on the game's Gson and keep shared code Java 8 compatible.
+2. Start with five tools: read player state, look at a position, walk to a position, use an item or block, and run a block scan. Run every action on the client thread. Settle how long actions report progress before adding more.
+3. Develop against 1.20.1 in an offline client without a Microsoft account. Then build all eight targets.
+4. Update the contribution rules and data flow to describe the command path.

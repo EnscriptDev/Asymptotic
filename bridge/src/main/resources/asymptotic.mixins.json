@@ -2,6 +2,7 @@
   "required": true,
   "package": "dev.enscript.asymptotic.mixin",
   "compatibilityLevel": "JAVA_${runtime}",
-  "client": ["ClientHook", "HudHook", "KeyboardHook"${window}],
+  "client": ["ClientHook", "HudHook", "KeyboardHook", "MouseHook", "KeyStateHook", "KeyboardAccess", "MouseAccess",
+             "WidgetAccess", "ListAccess", "ContainerScreenAccess", "InventoryAccess", "SlotAccess", "ChatAccess"${window}],
   "injectors": { "defaultRequire": 1 }
 }
